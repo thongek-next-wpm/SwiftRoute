@@ -20,6 +20,7 @@ export function createDatabase(dbPath = DEFAULT_DB_PATH) {
       role TEXT NOT NULL CHECK (role IN ('admin', 'driver', 'warehouse', 'customer')),
       phone TEXT DEFAULT '',
       email TEXT DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT DEFAULT (datetime('now'))
     );
 
@@ -110,6 +111,12 @@ export function createDatabase(dbPath = DEFAULT_DB_PATH) {
       created_at TEXT DEFAULT (datetime('now'))
     );
   `);
+
+  // Safe migration for existing SQLite databases created before is_active was added
+  const userCols = db.prepare('PRAGMA table_info(users)').all();
+  if (!userCols.some((c) => c.name === 'is_active')) {
+    db.exec('ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1;');
+  }
 
   seedInitialData(db);
   return db;

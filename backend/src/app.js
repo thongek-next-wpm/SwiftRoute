@@ -7,6 +7,7 @@ import { createDispatchRouter } from './routes/dispatch.js';
 import { createWarehouseRouter } from './routes/warehouse.js';
 import { createDriverRouter } from './routes/driver.js';
 import { createFinanceRouter } from './routes/finance.js';
+import { createUsersRouter } from './routes/users.js';
 
 export function createApp(db) {
   const database = db ?? createDatabase();
@@ -25,6 +26,7 @@ export function createApp(db) {
   app.use('/api/warehouse', createWarehouseRouter(database));
   app.use('/api/driver', createDriverRouter(database));
   app.use('/api/finance', createFinanceRouter(database));
+  app.use('/api/users', createUsersRouter(database));
 
   return { app, db: database };
 }

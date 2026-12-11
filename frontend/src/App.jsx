@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from "react";
 import {
   Package,
   Truck,
@@ -10,27 +10,29 @@ import {
   X,
   ShieldCheck,
   UserCog,
-} from 'lucide-react';
-import { apiFetch, getStoredToken, setStoredAuth } from './api';
-import { PublicTracking } from './components/PublicTracking';
-import { LoginView } from './components/LoginView';
-import { OrdersPanel } from './components/OrdersPanel';
-import { DispatchPanel } from './components/DispatchPanel';
-import { WarehousePanel } from './components/WarehousePanel';
-import { DriverPanel } from './components/DriverPanel';
-import { FinancePanel } from './components/FinancePanel';
+  Users,
+} from "lucide-react";
+import { apiFetch, getStoredToken, setStoredAuth } from "./api";
+import { PublicTracking } from "./components/PublicTracking";
+import { LoginView } from "./components/LoginView";
+import { OrdersPanel } from "./components/OrdersPanel";
+import { DispatchPanel } from "./components/DispatchPanel";
+import { WarehousePanel } from "./components/WarehousePanel";
+import { DriverPanel } from "./components/DriverPanel";
+import { FinancePanel } from "./components/FinancePanel";
+import { UsersPanel } from "./components/UsersPanel";
 
 const ROLE_SWITCH_OPTIONS = [
-  { username: 'admin', label: 'Admin / ฝ่ายจัดส่ง' },
-  { username: 'driver1', label: 'คนขับรถ (วิชัย)' },
-  { username: 'warehouse1', label: 'พนักงานคลังสินค้า' },
-  { username: 'customer1', label: 'ลูกค้าองค์กร' },
+  { username: "admin", label: "Admin / ฝ่ายจัดส่ง" },
+  { username: "driver1", label: "คนขับรถ (วิชัย)" },
+  { username: "warehouse1", label: "พนักงานคลังสินค้า" },
+  { username: "customer1", label: "ลูกค้าองค์กร" },
 ];
 
 export function App() {
   const [user, setUser] = useState(() => {
     try {
-      const raw = localStorage.getItem('swiftroute_user');
+      const raw = localStorage.getItem("swiftroute_user");
       return raw ? JSON.parse(raw) : null;
     } catch {
       return null;
@@ -38,11 +40,11 @@ export function App() {
   });
 
   const defaultTabForRole = (u) => {
-    if (!u) return 'finance';
-    if (u.role === 'driver') return 'driver';
-    if (u.role === 'warehouse') return 'warehouse';
-    if (u.role === 'customer') return 'orders';
-    return 'finance';
+    if (!u) return "finance";
+    if (u.role === "driver") return "driver";
+    if (u.role === "warehouse") return "warehouse";
+    if (u.role === "customer") return "orders";
+    return "finance";
   };
 
   const [tab, setTab] = useState(() => defaultTabForRole(user));
@@ -59,9 +61,9 @@ export function App() {
     let cancelled = false;
     (async () => {
       try {
-        const data = await apiFetch('/auth/login', {
-          method: 'POST',
-          body: JSON.stringify({ username: 'admin', password: 'password123' }),
+        const data = await apiFetch("/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ username: "admin", password: "password123" }),
         });
         if (!cancelled) {
           setStoredAuth(data.token, data.user);
@@ -88,9 +90,9 @@ export function App() {
 
   const handleQuickSwitch = async (username) => {
     try {
-      const data = await apiFetch('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ username, password: 'password123' }),
+      const data = await apiFetch("/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ username, password: "password123" }),
       });
       handleLoginSuccess(data.token, data.user);
       setSidebarOpen(false);
@@ -103,7 +105,7 @@ export function App() {
     setStoredAuth(null, null);
     setUser(null);
     setSignedOutManually(true);
-    setTab('login');
+    setTab("login");
   };
 
   if (bootstrapping) {
@@ -113,7 +115,9 @@ export function App() {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-teal-600 text-lg font-extrabold">
             SR
           </div>
-          <p className="mt-3 text-sm text-slate-300">กำลังเข้าสู่ระบบหลังบ้าน SwiftRoute...</p>
+          <p className="mt-3 text-sm text-slate-300">
+            กำลังเข้าสู่ระบบหลังบ้าน SwiftRoute...
+          </p>
         </div>
       </div>
     );
@@ -127,8 +131,12 @@ export function App() {
             SR
           </div>
           <div>
-            <h1 className="text-xl font-extrabold text-slate-900">SwiftRoute Back-Office</h1>
-            <p className="text-xs text-slate-500">ระบบบริหารจัดการโลจิสติกส์และขนส่งครบวงจร</p>
+            <h1 className="text-xl font-extrabold text-slate-900">
+              SwiftRoute Back-Office
+            </h1>
+            <p className="text-xs text-slate-500">
+              ระบบบริหารจัดการโลจิสติกส์และขนส่งครบวงจร
+            </p>
           </div>
         </div>
         <LoginView onLoginSuccess={handleLoginSuccess} />
@@ -137,15 +145,47 @@ export function App() {
   }
 
   const navItems = [
-    { key: 'finance', label: 'แดชบอร์ด KPI & การเงิน', icon: BarChart3, visible: user.role === 'admin' },
-    { key: 'orders', label: 'คำสั่งซื้อ & ใบปะหน้า', icon: Package, visible: ['admin', 'customer'].includes(user.role) },
-    { key: 'dispatch', label: 'จัดรถ & Live Map', icon: Truck, visible: user.role === 'admin' },
-    { key: 'warehouse', label: 'คลังสินค้า & สแกนโซน', icon: Warehouse, visible: ['admin', 'warehouse'].includes(user.role) },
-    { key: 'driver', label: 'งานคนขับ & e-POD', icon: Truck, visible: ['admin', 'driver'].includes(user.role) },
-    { key: 'tracking', label: 'ตรวจสอบเลขพัสดุ', icon: Search, visible: true },
+    {
+      key: "finance",
+      label: "แดชบอร์ด KPI & การเงิน",
+      icon: BarChart3,
+      visible: user.role === "admin",
+    },
+    {
+      key: "orders",
+      label: "คำสั่งซื้อ & ใบปะหน้า",
+      icon: Package,
+      visible: ["admin", "customer"].includes(user.role),
+    },
+    {
+      key: "dispatch",
+      label: "จัดรถ & Live Map",
+      icon: Truck,
+      visible: user.role === "admin",
+    },
+    {
+      key: "warehouse",
+      label: "คลังสินค้า & สแกนโซน",
+      icon: Warehouse,
+      visible: ["admin", "warehouse"].includes(user.role),
+    },
+    {
+      key: "driver",
+      label: "งานคนขับ & e-POD",
+      icon: Truck,
+      visible: ["admin", "driver"].includes(user.role),
+    },
+    {
+      key: "users",
+      label: "จัดการผู้ใช้งาน (RBAC)",
+      icon: Users,
+      visible: user.role === "admin",
+    },
+    { key: "tracking", label: "ตรวจสอบเลขพัสดุ", icon: Search, visible: true },
   ].filter((n) => n.visible);
 
-  const currentTitle = navItems.find((n) => n.key === tab)?.label ?? 'SwiftRoute Back-Office';
+  const currentTitle =
+    navItems.find((n) => n.key === tab)?.label ?? "SwiftRoute Back-Office";
 
   return (
     <div className="flex min-h-screen bg-slate-100">
@@ -160,7 +200,7 @@ export function App() {
       {/* Left Back-Office Sidebar */}
       <aside
         className={`no-print fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-slate-950 text-slate-100 transition-transform lg:static lg:translate-x-0 ${
-          sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+          sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
@@ -169,8 +209,12 @@ export function App() {
               SR
             </div>
             <div>
-              <div className="text-base font-extrabold tracking-tight text-white">SwiftRoute</div>
-              <div className="text-[11px] font-medium text-teal-400">Back-Office Console</div>
+              <div className="text-base font-extrabold tracking-tight text-white">
+                SwiftRoute
+              </div>
+              <div className="text-[11px] font-medium text-teal-400">
+                Back-Office Console
+              </div>
             </div>
           </div>
           <button
@@ -198,8 +242,8 @@ export function App() {
                 }}
                 className={`flex w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
                   active
-                    ? 'bg-teal-600 text-white shadow-sm'
-                    : 'text-slate-300 hover:bg-slate-900 hover:text-white'
+                    ? "bg-teal-600 text-white shadow-sm"
+                    : "text-slate-300 hover:bg-slate-900 hover:text-white"
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -230,7 +274,9 @@ export function App() {
 
           <div className="flex items-center justify-between rounded-xl bg-slate-900 px-3 py-2.5">
             <div className="min-w-0">
-              <div className="truncate text-xs font-bold text-white">{user.full_name}</div>
+              <div className="truncate text-xs font-bold text-white">
+                {user.full_name}
+              </div>
               <div className="flex items-center gap-1 text-[10px] font-semibold uppercase text-teal-400">
                 <ShieldCheck className="h-3 w-3" /> {user.role}
               </div>
@@ -258,8 +304,12 @@ export function App() {
               <Menu className="h-5 w-5" />
             </button>
             <div>
-              <h1 className="text-base font-bold text-slate-900 sm:text-lg">{currentTitle}</h1>
-              <p className="text-xs text-slate-500">SwiftRoute Logistics Management System</p>
+              <h1 className="text-base font-bold text-slate-900 sm:text-lg">
+                {currentTitle}
+              </h1>
+              <p className="text-xs text-slate-500">
+                SwiftRoute Logistics Management System
+              </p>
             </div>
           </div>
 
@@ -272,12 +322,13 @@ export function App() {
         </header>
 
         <main className="flex-1 p-4 lg:p-6">
-          {tab === 'finance' && <FinancePanel />}
-          {tab === 'orders' && <OrdersPanel />}
-          {tab === 'dispatch' && <DispatchPanel />}
-          {tab === 'warehouse' && <WarehousePanel />}
-          {tab === 'driver' && <DriverPanel />}
-          {tab === 'tracking' && <PublicTracking />}
+          {tab === "finance" && <FinancePanel />}
+          {tab === "orders" && <OrdersPanel />}
+          {tab === "dispatch" && <DispatchPanel />}
+          {tab === "warehouse" && <WarehousePanel />}
+          {tab === "driver" && <DriverPanel />}
+          {tab === "users" && <UsersPanel />}
+          {tab === "tracking" && <PublicTracking />}
         </main>
       </div>
     </div>
