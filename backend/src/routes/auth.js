@@ -13,11 +13,16 @@ export function createAuthRouter(db) {
     }
 
     const user = db
-      .prepare('SELECT id, username, password_hash, full_name, role, phone, email FROM users WHERE username = ?')
+      .prepare('SELECT id, username, password_hash, full_name, role, phone, email, is_active FROM users WHERE username = ?')
       .get(String(username));
 
     if (!user || !bcrypt.compareSync(String(password), user.password_hash)) {
       res.status(401).json({ error: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' });
+      return;
+    }
+
+    if (user.is_active === 0) {
+      res.status(403).json({ error: 'บัญชีผู้ใช้นี้ถูกระงับการใช้งาน กรุณาติดต่อผู้ดูแลระบบ' });
       return;
     }
 

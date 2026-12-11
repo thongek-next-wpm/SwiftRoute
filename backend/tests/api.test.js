@@ -138,4 +138,54 @@ describe('SwiftRoute Backend API (JS)', () => {
     });
     assert.equal(epodRes.status, 201);
   });
+
+  it('allows admin to create, update role, suspend user, and blocks suspended login', async () => {
+    // Non-admin blocked
+    const forbidden = await fetch(`${baseUrl}/api/users`, {
+      headers: { Authorization: `Bearer ${driverToken}` },
+    });
+    assert.equal(forbidden.status, 403);
+
+    // Admin creates new driver
+    const createRes = await fetch(`${baseUrl}/api/users`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({
+        username: 'driver_new',
+        password: 'password123',
+        full_name: 'สมปอง ส่งไว',
+        role: 'driver',
+        phone: '089-555-6677',
+      }),
+    });
+    assert.equal(createRes.status, 201);
+    const { user: created } = await createRes.json();
+    assert.equal(created.username, 'driver_new');
+    assert.equal(created.is_active, 1);
+
+    // Admin updates role and suspends user
+    const patchRes = await fetch(`${baseUrl}/api/users/${created.id}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ role: 'warehouse', is_active: 0 }),
+    });
+    assert.equal(patchRes.status, 200);
+    const { user: updated } = await patchRes.json();
+    assert.equal(updated.role, 'warehouse');
+    assert.equal(updated.is_active, 0);
+
+    // Suspended user cannot log in
+    const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'driver_new', password: 'password123' }),
+    });
+    assert.equal(loginRes.status, 403);
+  });
 });
