@@ -1,0 +1,195 @@
+import { Router } from 'express';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+import { optimizeStopSequence } from '../utils/pricing.js';
+
+export function createDispatchRouter(db) {
+  const router = Router();
+
+  router.get('/vehicles', requireAuth, (_req, res) => {
+    const vehicles = db
+      .prepare(
+        `SELECT v.*, u.full_name as driver_name,
+                COALESCE((SELECT SUM(o.weight_kg) FROM orders o WHERE o.vehicle_id = v.id AND o.status IN ('assigned', 'out_for_delivery')), 0) as current_load_kg,
+                (SELECT COUNT(*) FROM orders o WHERE o.vehicle_id = v.id AND o.status IN ('assigned', 'out_for_delivery')) as active_orders_count
+         FROM vehicles v
+         LEFT JOIN users u ON v.driver_id = u.id
+         ORDER BY v.id`
+      )
+      .all();
+
+    const now = Date.now();
+    const enriched = vehicles.map((v) => {
+      const taxDays = Math.ceil((new Date(String(v.tax_due_date)).getTime() - now) / 86400000);
+      const maintDays = Math.ceil((new Date(String(v.maintenance_due_date)).getTime() - now) / 86400000);
+      return {
+        ...v,
+        tax_alert: taxDays <= 30,
+        tax_days_remaining: taxDays,
+        maintenance_alert: maintDays <= 14,
+        maintenance_days_remaining: maintDays,
+      };
+    });
+
+    res.json({ vehicles: enriched });
+  });
+
+  router.post('/vehicles', requireAuth, requireRole('admin'), (req, res) => {
+    const { plate_number, vehicle_type, max_weight_kg, zone_code, tax_due_date, maintenance_due_date, driver_id } =
+      req.body ?? {};
+    if (!plate_number || !vehicle_type || !max_weight_kg) {
+      res.status(400).json({ error: 'กรุณาระบุทะเบียนรถ ประเภทรถ และน้ำหนักบรรทุกสูงสุด' });
+      return;
+    }
+
+    const result = db
+      .prepare(
+        `INSERT INTO vehicles (plate_number, vehicle_type, max_weight_kg, zone_code, tax_due_date, maintenance_due_date, driver_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        String(plate_number),
+        String(vehicle_type),
+        Number(max_weight_kg),
+        String(zone_code || 'BKK-C'),
+        String(tax_due_date || '2027-06-01'),
+        String(maintenance_due_date || '2027-03-01'),
+        driver_id ? Number(driver_id) : null
+      );
+
+    const created = db.prepare('SELECT * FROM vehicles WHERE id = ?').get(Number(result.lastInsertRowid));
+    res.status(201).json({ vehicle: created });
+  });
+
+  router.post('/assign', requireAuth, requireRole('admin'), (req, res) => {
+    const { order_ids, vehicle_id, driver_id } = req.body ?? {};
+    if (!Array.isArray(order_ids) || order_ids.length === 0 || !vehicle_id) {
+      res.status(400).json({ error: 'กรุณาเลือกออเดอร์และรถขนส่ง' });
+      return;
+    }
+
+    const vehicle = db.prepare('SELECT * FROM vehicles WHERE id = ?').get(Number(vehicle_id));
+    if (!vehicle) {
+      res.status(404).json({ error: 'ไม่พบข้อมูลรถขนส่ง' });
+      return;
+    }
+
+    const resolvedDriverId = driver_id ? Number(driver_id) : vehicle.driver_id;
+    if (!resolvedDriverId) {
+      res.status(400).json({ error: 'กรุณาระบุพนักงานขับรถสำหรับรถคันนี้' });
+      return;
+    }
+
+    const currentLoad = db
+      .prepare(
+        `SELECT COALESCE(SUM(weight_kg), 0) as total FROM orders WHERE vehicle_id = ? AND status IN ('assigned', 'out_for_delivery')`
+      )
+      .get(vehicle.id);
+
+    const placeholders = order_ids.map(() => '?').join(',');
+    const targetOrders = db
+      .prepare(`SELECT id, tracking_number, weight_kg FROM orders WHERE id IN (${placeholders})`)
+      .all(...order_ids.map(Number));
+
+    const addedWeight = targetOrders.reduce((sum, o) => sum + o.weight_kg, 0);
+    if (currentLoad.total + addedWeight > vehicle.max_weight_kg) {
+      res.status(400).json({
+        error: `น้ำหนักเกินพิกัดรถ (${(currentLoad.total + addedWeight).toFixed(1)} / ${vehicle.max_weight_kg} กก.)`,
+      });
+      return;
+    }
+
+    const driver = db.prepare('SELECT full_name FROM users WHERE id = ?').get(resolvedDriverId);
+
+    db.exec('BEGIN');
+    try {
+      const updateOrder = db.prepare(
+        `UPDATE orders SET vehicle_id = ?, driver_id = ?, status = 'assigned', updated_at = datetime('now') WHERE id = ?`
+      );
+      const insertEvent = db.prepare(
+        `INSERT INTO tracking_events (order_id, status, location, description, actor_name)
+         VALUES (?, 'assigned', ?, ?, ?)`
+      );
+      for (const o of targetOrders) {
+        updateOrder.run(vehicle.id, resolvedDriverId, o.id);
+        insertEvent.run(
+          o.id,
+          `รถ ${vehicle.plate_number}`,
+          `มอบหมายงานให้คนขับ ${driver?.full_name ?? ''} เรียบร้อย`,
+          req.user?.full_name ?? 'Dispatcher'
+        );
+      }
+      db.prepare(`UPDATE vehicles SET driver_id = ?, status = 'on_route', updated_at = datetime('now') WHERE id = ?`).run(
+        resolvedDriverId,
+        vehicle.id
+      );
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+
+    res.json({ assigned_count: targetOrders.length, vehicle_id: vehicle.id, driver_id: resolvedDriverId });
+  });
+
+  router.post('/optimize', requireAuth, requireRole('admin', 'driver'), (req, res) => {
+    const { vehicle_id } = req.body ?? {};
+    if (!vehicle_id) {
+      res.status(400).json({ error: 'กรุณาระบุ vehicle_id' });
+      return;
+    }
+
+    const vehicle = db.prepare('SELECT id, current_lat, current_lng FROM vehicles WHERE id = ?').get(Number(vehicle_id));
+    if (!vehicle) {
+      res.status(404).json({ error: 'ไม่พบรถขนส่ง' });
+      return;
+    }
+
+    const stops = db
+      .prepare(
+        `SELECT id, tracking_number, receiver_name, receiver_address, receiver_lat as lat, receiver_lng as lng
+         FROM orders
+         WHERE vehicle_id = ? AND status IN ('assigned', 'out_for_delivery')`
+      )
+      .all(vehicle.id);
+
+    const { ordered, totalDistanceKm } = optimizeStopSequence(vehicle.current_lat, vehicle.current_lng, stops);
+
+    const updateSeq = db.prepare("UPDATE orders SET route_sequence = ?, updated_at = datetime('now') WHERE id = ?");
+    ordered.forEach((stop, index) => {
+      updateSeq.run(index + 1, stop.id);
+    });
+
+    res.json({
+      vehicle_id: vehicle.id,
+      total_distance_km: totalDistanceKm,
+      ordered_stops: ordered.map((s, idx) => ({ ...s, route_sequence: idx + 1 })),
+    });
+  });
+
+  router.get('/live-map', requireAuth, (_req, res) => {
+    const vehicles = db
+      .prepare(
+        `SELECT v.id, v.plate_number, v.vehicle_type, v.zone_code, v.status,
+                v.current_lat, v.current_lng, v.updated_at, u.full_name as driver_name,
+                (SELECT COUNT(*) FROM orders o WHERE o.vehicle_id = v.id AND o.status IN ('assigned', 'out_for_delivery')) as pending_stops,
+                (SELECT COUNT(*) FROM orders o WHERE o.vehicle_id = v.id AND o.status = 'delivered') as completed_stops
+         FROM vehicles v
+         LEFT JOIN users u ON v.driver_id = u.id
+         ORDER BY v.id`
+      )
+      .all();
+
+    const activeOrders = db
+      .prepare(
+        `SELECT id, tracking_number, receiver_name, receiver_address, receiver_lat, receiver_lng, zone_code, status, vehicle_id, route_sequence
+         FROM orders
+         WHERE status IN ('assigned', 'out_for_delivery')
+         ORDER BY route_sequence ASC, id ASC`
+      )
+      .all();
+
+    res.json({ vehicles, active_orders: activeOrders });
+  });
+
+  return router;
+}

@@ -1,0 +1,34 @@
+# SwiftRoute — ระบบบริหารจัดการโลจิสติกส์และขนส่งครบวงจร (JavaScript)
+
+โปรเจกต์ที่พัฒนาตามเอกสาร **System Requirements Specification (SRS)** ด้วย JavaScript (ES Modules) แบ่งโครงสร้างออกเป็น 2 โฟลเดอร์หลัก:
+
+- `backend/` — Node.js (ESM JavaScript) + Express + SQLite (`node:sqlite`)
+- `frontend/` — React 19 (JSX) + Vite + Tailwind CSS v4
+
+## การรันโปรเจกต์
+
+### 1. Backend API (พอร์ต 4000)
+```powershell
+cd backend
+npm.cmd install
+npm.cmd run dev
+```
+
+### 2. Frontend Web App (พอร์ต 5173)
+```powershell
+cd frontend
+npm.cmd install
+npm.cmd run dev
+```
+
+## บัญชีทดสอบตามบทบาท (RBAC)
+รหัสผ่านสำหรับทุกบัญชีทดสอบคือ `password123`
+
+| บทบาท | Username | ความสามารถหลัก |
+| :--- | :--- | :--- |
+| Admin / Dispatcher | `admin` | จัดการออเดอร์, วางแผนเส้นทาง, Live Map, รถขนส่ง, COD & KPI |
+| Driver / Rider | `driver1`, `driver2` | ใบงานรายวัน, นำทาง Google Maps, ถ่ายรูป & ลายเซ็น e-POD, โหมดออฟไลน์ |
+| Warehouse Staff | `warehouse1` | สแกนรับเข้าคลัง, คัดแยกโซนสายรถ, ป้องกันการขึ้นรถผิดสาย |
+| Customer | `customer1` | สร้างออเดอร์, คำนวณค่าขนส่ง, พิมพ์ใบปะหน้า, ดูประวัติ |
+
+> หมายเหตุ: หน้าติดตามพัสดุสำหรับลูกค้า (`Public Parcel Tracking`) สามารถใช้งานได้ทันทีโดยไม่ต้องเข้าสู่ระบบ
