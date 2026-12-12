@@ -11,6 +11,7 @@ import {
   ShieldCheck,
   UserCog,
   Users,
+  Plug,
 } from "lucide-react";
 import { apiFetch, getStoredToken, setStoredAuth } from "./api";
 import { PublicTracking } from "./components/PublicTracking";
@@ -21,6 +22,7 @@ import { WarehousePanel } from "./components/WarehousePanel";
 import { DriverPanel } from "./components/DriverPanel";
 import { FinancePanel } from "./components/FinancePanel";
 import { UsersPanel } from "./components/UsersPanel";
+import { IntegrationsPanel } from "./components/IntegrationsPanel";
 
 const ROLE_SWITCH_OPTIONS = [
   { username: "admin", label: "Admin / ฝ่ายจัดส่ง" },
@@ -181,6 +183,12 @@ export function App() {
       icon: Users,
       visible: user.role === "admin",
     },
+    {
+      key: "integrations",
+      label: "เชื่อมต่อภายนอก & API",
+      icon: Plug,
+      visible: user.role === "admin",
+    },
     { key: "tracking", label: "ตรวจสอบเลขพัสดุ", icon: Search, visible: true },
   ].filter((n) => n.visible);
 
@@ -328,6 +336,7 @@ export function App() {
           {tab === "warehouse" && <WarehousePanel />}
           {tab === "driver" && <DriverPanel />}
           {tab === "users" && <UsersPanel />}
+          {tab === "integrations" && <IntegrationsPanel />}
           {tab === "tracking" && <PublicTracking />}
         </main>
       </div>

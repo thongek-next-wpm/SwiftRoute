@@ -188,4 +188,49 @@ describe('SwiftRoute Backend API (JS)', () => {
     });
     assert.equal(loginRes.status, 403);
   });
+
+  it('supports Open API keys, webhooks, LINE webhook, and e-POD media storage (#7, #9, #13)', async () => {
+    // Create API Key
+    const keyRes = await fetch(`${baseUrl}/api/integrations/api-keys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ name: 'Test ERP Client' }),
+    });
+    assert.equal(keyRes.status, 201);
+    const { plain_key } = await keyRes.json();
+    assert.ok(plain_key.startsWith('sr_live_'));
+
+    // External Open API creates order via X-API-Key
+    const extRes = await fetch(`${baseUrl}/api/v1/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': plain_key },
+      body: JSON.stringify({
+        receiver_name: 'ลูกค้า ERP',
+        receiver_address: '99 ถ.สุขุมวิท กทม.',
+        zone_code: 'BKK-C',
+        weight_kg: 2,
+      }),
+    });
+    assert.equal(extRes.status, 201);
+    const { order: extOrder } = await extRes.json();
+    assert.ok(extOrder.tracking_number.startsWith('SR-'));
+
+    // LINE OA inbound webhook tracking lookup (#7)
+    const lineRes = await fetch(`${baseUrl}/api/integrations/webhooks/line`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ events: [{ message: { text: extOrder.tracking_number } }] }),
+    });
+    assert.equal(lineRes.status, 200);
+    const lineData = await lineRes.json();
+    assert.equal(lineData.replies.length, 1);
+
+    // Integration status endpoint (#7, #9, #11, #12)
+    const statusRes = await fetch(`${baseUrl}/api/integrations/status`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(statusRes.status, 200);
+    const statusData = await statusRes.json();
+    assert.equal(statusData.database.postgis_schema_ready, true);
+  });
 });

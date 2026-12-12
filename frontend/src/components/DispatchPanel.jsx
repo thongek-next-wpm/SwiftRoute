@@ -10,6 +10,7 @@ export function DispatchPanel() {
   const [selectedVehicleId, setSelectedVehicleId] = useState(1);
   const [selectedDriverId, setSelectedDriverId] = useState(2);
   const [optResult, setOptResult] = useState(null);
+  const [mapView, setMapView] = useState('radar');
   const [message, setMessage] = useState('');
   const [lastSync, setLastSync] = useState(new Date().toLocaleTimeString('th-TH'));
 
@@ -108,21 +109,51 @@ export function DispatchPanel() {
 
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:col-span-3">
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-2 font-bold text-slate-900">
               <MapPin className="h-4 w-4 text-teal-700" /> แผนที่ติดตามรถขนส่งแบบเรียลไทม์ (BKK & EEC)
             </h3>
-            <div className="flex items-center gap-3 text-xs">
-              <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-full bg-teal-600" /> รถขนส่ง
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> จุดส่งพัสดุ
-              </span>
+            <div className="flex items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setMapView('radar')}
+                className={`rounded-lg px-2.5 py-1 font-semibold ${
+                  mapView === 'radar' ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                Radar Map
+              </button>
+              <button
+                type="button"
+                onClick={() => setMapView('gmaps')}
+                className={`rounded-lg px-2.5 py-1 font-semibold ${
+                  mapView === 'gmaps' ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                Google Maps
+              </button>
             </div>
           </div>
 
-          <div className="relative h-80 w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-900">
+          {mapView === 'gmaps' ? (
+            <div className="relative h-80 w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-100">
+              {(() => {
+                const v = vehicles.find((item) => item.id === selectedVehicleId) || vehicles[0];
+                const lat = v?.current_lat ?? 13.7563;
+                const lng = v?.current_lng ?? 100.5018;
+                return (
+                  <iframe
+                    title="Google Maps Live Vehicle"
+                    className="h-full w-full border-0"
+                    loading="lazy"
+                    referrerPolicy="no-referrer-when-downgrade"
+                    src={`https://maps.google.com/maps?q=${lat},${lng}&z=13&output=embed`}
+                  />
+                );
+              })()}
+            </div>
+          ) : (
+            <div className="relative h-80 w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-900">
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full opacity-25">
               {[20, 40, 60, 80].map((v) => (
                 <React.Fragment key={v}>
@@ -165,6 +196,7 @@ export function DispatchPanel() {
               );
             })}
           </div>
+          )}
         </div>
 
         <div className="space-y-3 lg:col-span-2">

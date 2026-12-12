@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { optimizeStopSequence } from '../utils/pricing.js';
+import { getMapsConfigStatus, optimizeRouteWithMaps } from '../services/maps.js';
 
 export function createDispatchRouter(db) {
   const router = Router();
@@ -131,7 +131,7 @@ export function createDispatchRouter(db) {
     res.json({ assigned_count: targetOrders.length, vehicle_id: vehicle.id, driver_id: resolvedDriverId });
   });
 
-  router.post('/optimize', requireAuth, requireRole('admin', 'driver'), (req, res) => {
+  router.post('/optimize', requireAuth, requireRole('admin', 'driver'), async (req, res) => {
     const { vehicle_id } = req.body ?? {};
     if (!vehicle_id) {
       res.status(400).json({ error: 'กรุณาระบุ vehicle_id' });
@@ -152,7 +152,11 @@ export function createDispatchRouter(db) {
       )
       .all(vehicle.id);
 
-    const { ordered, totalDistanceKm } = optimizeStopSequence(vehicle.current_lat, vehicle.current_lng, stops);
+    const { ordered, totalDistanceKm, provider } = await optimizeRouteWithMaps(
+      vehicle.current_lat,
+      vehicle.current_lng,
+      stops
+    );
 
     const updateSeq = db.prepare("UPDATE orders SET route_sequence = ?, updated_at = datetime('now') WHERE id = ?");
     ordered.forEach((stop, index) => {
@@ -161,6 +165,7 @@ export function createDispatchRouter(db) {
 
     res.json({
       vehicle_id: vehicle.id,
+      provider,
       total_distance_km: totalDistanceKm,
       ordered_stops: ordered.map((s, idx) => ({ ...s, route_sequence: idx + 1 })),
     });
@@ -188,7 +193,7 @@ export function createDispatchRouter(db) {
       )
       .all();
 
-    res.json({ vehicles, active_orders: activeOrders });
+    res.json({ vehicles, active_orders: activeOrders, maps: getMapsConfigStatus() });
   });
 
   return router;

@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { ScanBarcode, AlertOctagon, CheckCircle2, Package } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { ScanBarcode, AlertOctagon, CheckCircle2, Package, Camera, CameraOff } from 'lucide-react';
 import { apiFetch } from '../api';
 
 export function WarehousePanel() {
@@ -10,6 +10,13 @@ export function WarehousePanel() {
   const [lastResult, setLastResult] = useState(null);
   const [summary, setSummary] = useState(null);
 
+  // #8 Camera Barcode / QR Scanner state
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [cameraStatus, setCameraStatus] = useState('');
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
+  const scanTimerRef = useRef(null);
+
   const loadSummary = async () => {
     const [sumRes, zRes] = await Promise.all([apiFetch('/warehouse/summary'), apiFetch('/orders/zones')]);
     setSummary(sumRes);
@@ -18,16 +25,17 @@ export function WarehousePanel() {
 
   useEffect(() => {
     void loadSummary();
+    return () => stopCamera();
   }, []);
 
-  const handleScan = async (e) => {
-    e.preventDefault();
-    if (!trackingInput.trim()) return;
+  const submitScan = async (codeToScan) => {
+    const code = String(codeToScan || trackingInput).trim();
+    if (!code) return;
     try {
       const res = await apiFetch('/warehouse/scan', {
         method: 'POST',
         body: JSON.stringify({
-          tracking_number: trackingInput.trim(),
+          tracking_number: code,
           action,
           expected_zone: expectedZone,
         }),
@@ -42,12 +50,110 @@ export function WarehousePanel() {
     }
   };
 
+  const handleScan = async (e) => {
+    e.preventDefault();
+    await submitScan(trackingInput);
+  };
+
+  const stopCamera = () => {
+    if (scanTimerRef.current) {
+      clearInterval(scanTimerRef.current);
+      scanTimerRef.current = null;
+    }
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    setCameraOpen(false);
+  };
+
+  const startCamera = async () => {
+    setCameraStatus('');
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraStatus('เบราว์เซอร์นี้ไม่รองรับการเปิดกล้อง (กรุณาใช้งานผ่าน HTTPS หรือมือถือ)');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+      });
+      streamRef.current = stream;
+      setCameraOpen(true);
+
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          void videoRef.current.play();
+        }
+      }, 100);
+
+      if ('BarcodeDetector' in window) {
+        const detector = new window.BarcodeDetector({
+          formats: ['qr_code', 'code_128', 'code_39', 'ean_13'],
+        });
+        setCameraStatus('กำลังเปิดกล้องสแกน QR / Barcode อัตโนมัติ...');
+        scanTimerRef.current = setInterval(async () => {
+          if (!videoRef.current || videoRef.current.readyState < 2) return;
+          try {
+            const barcodes = await detector.detect(videoRef.current);
+            if (barcodes.length > 0 && barcodes[0].rawValue) {
+              const detected = barcodes[0].rawValue.trim().toUpperCase();
+              setTrackingInput(detected);
+              setCameraStatus(`สแกนพบรหัส: ${detected}`);
+              stopCamera();
+              await submitScan(detected);
+            }
+          } catch {
+            // ignore transient frame errors
+          }
+        }, 500);
+      } else {
+        setCameraStatus('เปิดกล้องสำเร็จ (เบราว์เซอร์นี้ยังไม่รองรับ BarcodeDetector อัตโนมัติ สามารถพิมพ์รหัสหรือใช้เครื่องสแกนบาร์โค้ดแทนได้)');
+      }
+    } catch {
+      setCameraStatus('ไม่สามารถเข้าถึงกล้องได้ กรุณาอนุญาตสิทธิ์กล้องในเบราว์เซอร์');
+      stopCamera();
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-xl font-bold text-slate-900">จัดการคลังสินค้าและคัดแยกโซน (Warehouse & Hub)</h2>
-        <p className="text-sm text-slate-600">สแกนบาร์โค้ดรับเข้าคลัง คัดแยกตามสายรถ และตรวจสอบป้องกันการขึ้นรถผิดสาย</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-slate-900">จัดการคลังสินค้าและคัดแยกโซน (Warehouse & Hub)</h2>
+          <p className="text-sm text-slate-600">สแกนบาร์โค้ด/QR ผ่านกล้องมือถือหรือเครื่องยิง เพื่อรับเข้าคลัง คัดแยกโซน และป้องกันขึ้นรถผิดสาย</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => (cameraOpen ? stopCamera() : void startCamera())}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold shadow-sm transition ${
+            cameraOpen
+              ? 'bg-rose-600 text-white hover:bg-rose-700'
+              : 'bg-teal-700 text-white hover:bg-teal-800'
+          }`}
+        >
+          {cameraOpen ? <CameraOff className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
+          {cameraOpen ? 'ปิดกล้องสแกน' : 'เปิดกล้องสแกน QR / Barcode'}
+        </button>
       </div>
+
+      {cameraStatus && (
+        <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-2.5 text-xs font-semibold text-sky-900">
+          {cameraStatus}
+        </div>
+      )}
+
+      {cameraOpen && (
+        <div className="overflow-hidden rounded-2xl border-2 border-teal-600 bg-slate-950 p-3 shadow-lg">
+          <div className="relative mx-auto max-w-md overflow-hidden rounded-xl bg-black">
+            <video ref={videoRef} playsInline muted className="h-64 w-full object-cover" />
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+              <div className="h-36 w-56 rounded-xl border-2 border-dashed border-amber-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+            </div>
+          </div>
+          <p className="mt-2 text-center text-xs text-slate-300">เล็ง QR Code หรือ Barcode บนใบปะหน้าพัสดุให้อยู่ในกรอบ</p>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         <form onSubmit={handleScan} className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm lg:col-span-2">
