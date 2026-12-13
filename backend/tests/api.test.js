@@ -233,4 +233,53 @@ describe('SwiftRoute Backend API (JS)', () => {
     const statusData = await statusRes.json();
     assert.equal(statusData.database.postgis_schema_ready, true);
   });
+
+  it('supports Google Maps config, geocoding, distance matrix, directions, and test endpoints (#12)', async () => {
+    const cfgRes = await fetch(`${baseUrl}/api/maps/config`);
+    assert.equal(cfgRes.status, 200);
+    const cfg = await cfgRes.json();
+    assert.equal(typeof cfg.configured, 'boolean');
+    assert.ok(cfg.default_center.lat && cfg.default_center.lng);
+
+    const geoRes = await fetch(`${baseUrl}/api/maps/geocode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ address: '88 ถ.บางนา-ตราด กรุงเทพฯ', zone_code: 'BKK-E' }),
+    });
+    assert.equal(geoRes.status, 200);
+    const geo = await geoRes.json();
+    assert.equal(typeof geo.lat, 'number');
+    assert.equal(typeof geo.lng, 'number');
+
+    const distRes = await fetch(`${baseUrl}/api/maps/distance`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        origin: { lat: 13.7563, lng: 100.5018 },
+        destination: { lat: geo.lat, lng: geo.lng },
+      }),
+    });
+    assert.equal(distRes.status, 200);
+    const dist = await distRes.json();
+    assert.ok(dist.distance_km >= 0);
+    assert.ok(dist.duration_min >= 0);
+
+    const dirRes = await fetch(`${baseUrl}/api/maps/directions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ vehicle_id: 1 }),
+    });
+    assert.equal(dirRes.status, 200);
+    const dir = await dirRes.json();
+    assert.equal(dir.vehicle_id, 1);
+    assert.ok(typeof dir.totalDistanceKm === 'number');
+
+    const testRes = await fetch(`${baseUrl}/api/maps/test`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(testRes.status, 200);
+    const testData = await testRes.json();
+    assert.ok(testData.status);
+  });
 });

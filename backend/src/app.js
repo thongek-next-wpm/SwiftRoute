@@ -11,6 +11,7 @@ import { createDriverRouter } from './routes/driver.js';
 import { createFinanceRouter } from './routes/finance.js';
 import { createUsersRouter } from './routes/users.js';
 import { createIntegrationsRouter, createOpenApiRouter } from './routes/integrations.js';
+import { createMapsRouter } from './routes/maps.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -34,6 +35,7 @@ export function createApp(db) {
   app.use('/api/finance', createFinanceRouter(database));
   app.use('/api/users', createUsersRouter(database));
   app.use('/api/integrations', createIntegrationsRouter(database));
+  app.use('/api/maps', createMapsRouter(database));
   app.use('/api/v1', createOpenApiRouter(database));
 
   return { app, db: database };

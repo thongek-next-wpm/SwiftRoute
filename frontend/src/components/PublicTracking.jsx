@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Search, PackageCheck, MapPin, Truck, CheckCircle2, AlertCircle, Clock } from 'lucide-react';
 import { apiFetch } from '../api';
 import { STATUS_LABELS } from '../constants';
+import { GoogleMapView } from './GoogleMapView';
 
 const SAMPLE_TRACKINGS = ['SR-20261211-1001', 'SR-20261211-1003', 'SR-20261210-0998'];
 
@@ -152,35 +153,78 @@ export function PublicTracking() {
             )}
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm md:col-span-2">
-            <h3 className="mb-4 flex items-center gap-2 font-bold text-slate-900">
-              <Clock className="h-5 w-5 text-teal-700" />
-              ไทม์ไลน์สถานะพัสดุ
-            </h3>
-            <div className="space-y-4">
-              {result.timeline.map((ev, idx) => (
-                <div key={ev.id} className="relative flex gap-3 pb-4 last:pb-0">
-                  {idx !== result.timeline.length - 1 && (
-                    <div className="absolute left-[9px] top-6 h-full w-0.5 bg-slate-200" />
-                  )}
-                  <div
-                    className={`mt-1 h-5 w-5 shrink-0 rounded-full border-2 ${
-                      idx === 0 ? 'border-teal-600 bg-teal-600' : 'border-slate-300 bg-white'
-                    }`}
-                  />
-                  <div className="flex-1">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-900">{ev.description}</span>
-                      <span className="text-xs text-slate-500">
-                        {new Date(ev.created_at).toLocaleString('th-TH')}
-                      </span>
-                    </div>
-                    <div className="mt-0.5 text-xs text-slate-600">
-                      สถานที่: {ev.location} • ผู้ดำเนินการ: {ev.actor_name}
+          <div className="space-y-6 md:col-span-2">
+            {(result.order.receiver_lat != null || result.order.vehicle_lat != null) && (
+              <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                <h3 className="mb-3 flex items-center gap-2 font-bold text-slate-900">
+                  <MapPin className="h-5 w-5 text-teal-700" />
+                  แผนที่ตำแหน่งพัสดุและจุดจัดส่ง (Google Maps)
+                </h3>
+                <GoogleMapView
+                  vehicles={
+                    result.order.vehicle_lat != null && ['assigned', 'out_for_delivery'].includes(result.order.status)
+                      ? [
+                          {
+                            id: 1,
+                            plate_number: result.order.vehicle_plate || 'รถจัดส่ง',
+                            driver_name: result.order.driver_name || '',
+                            status: 'on_route',
+                            current_lat: result.order.vehicle_lat,
+                            current_lng: result.order.vehicle_lng,
+                          },
+                        ]
+                      : []
+                  }
+                  stops={
+                    result.order.receiver_lat != null
+                      ? [
+                          {
+                            id: result.order.id,
+                            tracking_number: result.order.tracking_number,
+                            receiver_name: result.order.receiver_name,
+                            receiver_address: result.order.receiver_address,
+                            receiver_lat: result.order.receiver_lat,
+                            receiver_lng: result.order.receiver_lng,
+                            route_sequence: 1,
+                          },
+                        ]
+                      : []
+                  }
+                  heightClass="h-64"
+                />
+              </div>
+            )}
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="mb-4 flex items-center gap-2 font-bold text-slate-900">
+                <Clock className="h-5 w-5 text-teal-700" />
+                ไทม์ไลน์สถานะพัสดุ
+              </h3>
+              <div className="space-y-4">
+                {result.timeline.map((ev, idx) => (
+                  <div key={ev.id} className="relative flex gap-3 pb-4 last:pb-0">
+                    {idx !== result.timeline.length - 1 && (
+                      <div className="absolute left-[9px] top-6 h-full w-0.5 bg-slate-200" />
+                    )}
+                    <div
+                      className={`mt-1 h-5 w-5 shrink-0 rounded-full border-2 ${
+                        idx === 0 ? 'border-teal-600 bg-teal-600' : 'border-slate-300 bg-white'
+                      }`}
+                    />
+                    <div className="flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-slate-900">{ev.description}</span>
+                        <span className="text-xs text-slate-500">
+                          {new Date(ev.created_at).toLocaleString('th-TH')}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 text-xs text-slate-600">
+                        สถานที่: {ev.location} • ผู้ดำเนินการ: {ev.actor_name}
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           </div>
         </div>

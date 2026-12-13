@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Upload, QrCode, Calculator, Search } from 'lucide-react';
+import { Plus, Upload, QrCode, Calculator, Search, MapPin, Loader2 } from 'lucide-react';
 import { apiFetch } from '../api';
 import { STATUS_LABELS } from '../constants';
 import { ShippingLabelModal } from './ShippingLabelModal';
+import { GoogleMapView } from './GoogleMapView';
 
 export function OrdersPanel() {
   const [orders, setOrders] = useState([]);
@@ -20,12 +21,17 @@ export function OrdersPanel() {
     receiver_name: '',
     receiver_phone: '',
     receiver_address: '',
+    receiver_lat: null,
+    receiver_lng: null,
+    distance_km: null,
     zone_code: 'BKK-C',
     weight_kg: 2,
     volume_cm3: 6000,
     cod_amount: 0,
   });
 
+  const [geoLoading, setGeoLoading] = useState(false);
+  const [geoInfo, setGeoInfo] = useState(null);
   const [feeEstimate, setFeeEstimate] = useState(null);
   const [csvText, setCsvText] = useState(
     'receiver_name,receiver_phone,receiver_address,zone_code,weight_kg,cod_amount\nคุณสมชาย ทดสอบ,081-999-0001,123 ถ.ลาดพร้าว กทม.,BKK-N,3.5,1200\nคุณวิภา รักดี,089-888-0002,88 ถ.บางนา-ตราด กทม.,BKK-E,1.5,0'
@@ -55,6 +61,7 @@ export function OrdersPanel() {
             volume_cm3: form.volume_cm3,
             zone_code: form.zone_code,
             cod_amount: form.cod_amount,
+            distance_km: form.distance_km || undefined,
           }),
         });
         setFeeEstimate(res);
@@ -63,7 +70,42 @@ export function OrdersPanel() {
       }
     }, 200);
     return () => clearTimeout(timer);
-  }, [form.weight_kg, form.volume_cm3, form.zone_code, form.cod_amount]);
+  }, [form.weight_kg, form.volume_cm3, form.zone_code, form.cod_amount, form.distance_km]);
+
+  const handleGeocodeAddress = async () => {
+    if (!form.receiver_address.trim()) return;
+    setGeoLoading(true);
+    try {
+      const geo = await apiFetch('/maps/geocode', {
+        method: 'POST',
+        body: JSON.stringify({ address: form.receiver_address, zone_code: form.zone_code }),
+      });
+      const dist = await apiFetch('/maps/distance', {
+        method: 'POST',
+        body: JSON.stringify({
+          origin: { lat: 13.7563, lng: 100.5018 },
+          destination: { lat: geo.lat, lng: geo.lng },
+        }),
+      });
+      setForm((prev) => ({
+        ...prev,
+        receiver_lat: geo.lat,
+        receiver_lng: geo.lng,
+        distance_km: dist.distance_km || null,
+        zone_code: geo.zone_code || prev.zone_code,
+      }));
+      setGeoInfo({
+        formatted_address: geo.formatted_address,
+        provider: geo.provider,
+        distance_text: dist.distance_text,
+        duration_text: dist.duration_text,
+      });
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'ค้นหาพิกัดไม่สำเร็จ');
+    } finally {
+      setGeoLoading(false);
+    }
+  };
 
   const handleCreate = async (e) => {
     e.preventDefault();
@@ -75,7 +117,16 @@ export function OrdersPanel() {
       });
       setMessage(`สร้างออเดอร์ ${res.order.tracking_number} เรียบร้อยแล้ว`);
       setShowCreate(false);
-      setForm((prev) => ({ ...prev, receiver_name: '', receiver_phone: '', receiver_address: '' }));
+      setForm((prev) => ({
+        ...prev,
+        receiver_name: '',
+        receiver_phone: '',
+        receiver_address: '',
+        receiver_lat: null,
+        receiver_lng: null,
+        distance_km: null,
+      }));
+      setGeoInfo(null);
       await loadData();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'เกิดข้อผิดพลาด');
@@ -208,12 +259,46 @@ export function OrdersPanel() {
             </div>
             <div className="sm:col-span-3">
               <label className="text-xs font-semibold text-slate-600">ที่อยู่ปลายทาง *</label>
-              <input
-                value={form.receiver_address}
-                onChange={(e) => setForm({ ...form, receiver_address: e.target.value })}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                required
-              />
+              <div className="mt-1 flex flex-col gap-2 sm:flex-row">
+                <input
+                  value={form.receiver_address}
+                  onChange={(e) => setForm({ ...form, receiver_address: e.target.value })}
+                  placeholder="เช่น 999 ถ.พระราม 1 แขวงปทุมวัน เขตปทุมวัน กทม."
+                  className="flex-1 rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={handleGeocodeAddress}
+                  disabled={geoLoading || !form.receiver_address.trim()}
+                  className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg border border-teal-300 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-800 hover:bg-teal-100 disabled:opacity-50"
+                >
+                  {geoLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <MapPin className="h-3.5 w-3.5" />}
+                  ค้นหาพิกัด Google Maps
+                </button>
+              </div>
+              {form.receiver_lat != null && form.receiver_lng != null && (
+                <div className="mt-3 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-teal-800">
+                      พิกัด: {form.receiver_lat.toFixed(5)}, {form.receiver_lng.toFixed(5)}
+                      {geoInfo?.distance_text ? ` • ระยะทางจากคลัง ${geoInfo.distance_text} (${geoInfo.duration_text})` : ''}
+                    </span>
+                    <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 border border-slate-200">
+                      {geoInfo?.provider === 'google_maps' ? 'Google Geocoding API' : 'Zone Fallback'}
+                    </span>
+                  </div>
+                  <GoogleMapView
+                    pickable
+                    pickedLocation={{ lat: form.receiver_lat, lng: form.receiver_lng }}
+                    onPickLocation={({ lat, lng }) =>
+                      setForm((prev) => ({ ...prev, receiver_lat: lat, receiver_lng: lng }))
+                    }
+                    heightClass="h-48"
+                    showFallbackNotice={false}
+                  />
+                </div>
+              )}
             </div>
             <div>
               <label className="text-xs font-semibold text-slate-600">น้ำหนัก (กก.)</label>

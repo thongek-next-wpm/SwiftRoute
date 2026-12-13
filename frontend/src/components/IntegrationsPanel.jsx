@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { KeyRound, Webhook, Bell, Cloud, Database, Map, Plus, Trash2, Send, Copy, Check } from 'lucide-react';
+import { KeyRound, Webhook, Bell, Cloud, Database, Map, Plus, Trash2, Send, Copy, Check, CheckCircle2, AlertCircle } from 'lucide-react';
 import { apiFetch } from '../api';
+import { getLocalMapsApiKey, setLocalMapsApiKey } from '../utils/googleMapsLoader';
 
 export function IntegrationsPanel() {
   const [status, setStatus] = useState(null);
@@ -13,6 +14,9 @@ export function IntegrationsPanel() {
   const [hookName, setHookName] = useState('');
   const [hookUrl, setHookUrl] = useState('');
   const [message, setMessage] = useState('');
+  const [browserMapsKey, setBrowserMapsKey] = useState(() => getLocalMapsApiKey());
+  const [mapsTestResult, setMapsTestResult] = useState(null);
+  const [testingMaps, setTestingMaps] = useState(false);
 
   const loadAll = async () => {
     const [s, k, w] = await Promise.all([
@@ -74,6 +78,29 @@ export function IntegrationsPanel() {
       body: JSON.stringify({}),
     });
     setMessage(`ทดสอบส่ง LINE OA แล้ว (สถานะ: ${res.result.status})`);
+  };
+
+  const testGoogleMaps = async () => {
+    setTestingMaps(true);
+    try {
+      const res = await apiFetch('/maps/test', { method: 'POST' });
+      setMapsTestResult(res);
+      setMessage(res.message);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : 'ทดสอบ Google Maps ไม่สำเร็จ');
+    } finally {
+      setTestingMaps(false);
+    }
+  };
+
+  const handleSaveBrowserMapsKey = (e) => {
+    e.preventDefault();
+    setLocalMapsApiKey(browserMapsKey);
+    setMessage(
+      browserMapsKey.trim()
+        ? 'บันทึก Google Maps JS API Key สำหรับเบราว์เซอร์แล้ว (เปิดหน้าแผนที่เพื่อใช้งาน Interactive Maps ได้ทันที)'
+        : 'ล้าง Google Maps API Key ในเบราว์เซอร์แล้ว (ระบบจะใช้ค่าจาก .env หรือโหมด Embed)'
+    );
   };
 
   const copyKey = () => {
@@ -142,12 +169,101 @@ export function IntegrationsPanel() {
               <Map className="h-4 w-4 text-amber-600" /> Google Maps Platform (#12)
             </div>
             <div className="mt-2 text-sm font-bold text-slate-900">
-              {status.google_maps.configured ? 'Google Directions API' : 'Built-in Haversine + Embed'}
+              {status.google_maps.configured
+                ? 'Google Maps API (Live)'
+                : browserMapsKey
+                  ? 'Maps JS Key (Browser)'
+                  : 'Built-in Haversine + Embed'}
             </div>
-            <div className="mt-1 text-xs text-slate-500">ตั้งค่า GOOGLE_MAPS_API_KEY ใน .env</div>
+            <div className="mt-1 text-xs text-slate-500">Directions • Geocoding • Distance • JS Map</div>
           </div>
         </div>
       )}
+
+      {/* #12 Google Maps Platform Configuration & Diagnostics */}
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 font-bold text-slate-900">
+              <Map className="h-5 w-5 text-amber-600" /> ตั้งค่าและทดสอบ Google Maps Platform API
+            </h3>
+            <p className="text-xs text-slate-600 mt-0.5">
+              รองรับ Maps JavaScript API (หมุดรถ/เส้นทางแบบโต้ตอบ), Geocoding API (แปลงที่อยู่เป็นพิกัด), Distance Matrix API และ Directions API
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={testGoogleMaps}
+            disabled={testingMaps}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+          >
+            <Map className="h-4 w-4" /> {testingMaps ? 'กำลังทดสอบ...' : 'ทดสอบเชื่อมต่อ Backend API'}
+          </button>
+        </div>
+
+        <form onSubmit={handleSaveBrowserMapsKey} className="flex flex-col gap-2 sm:flex-row">
+          <input
+            type="password"
+            value={browserMapsKey}
+            onChange={(e) => setBrowserMapsKey(e.target.value)}
+            placeholder="วาง Google Maps API Key (AIza...) เพื่อทดสอบแผนที่ Interactive บนเบราว์เซอร์ทันที"
+            className="flex-1 rounded-xl border border-slate-300 px-3 py-2 font-mono text-sm"
+          />
+          <button
+            type="submit"
+            className="rounded-xl bg-teal-700 px-4 py-2 text-sm font-semibold text-white hover:bg-teal-800"
+          >
+            บันทึก Key เบราว์เซอร์
+          </button>
+          {browserMapsKey && (
+            <button
+              type="button"
+              onClick={() => {
+                setBrowserMapsKey('');
+                setLocalMapsApiKey('');
+                setMessage('ล้าง Google Maps API Key ในเบราว์เซอร์แล้ว');
+              }}
+              className="rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              ล้างค่า
+            </button>
+          )}
+        </form>
+
+        {mapsTestResult && (
+          <div
+            className={`flex items-start gap-2 rounded-xl border p-3 text-xs ${
+              mapsTestResult.ok
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                : 'border-amber-200 bg-amber-50 text-amber-900'
+            }`}
+          >
+            {mapsTestResult.ok ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 mt-0.5" />
+            ) : (
+              <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+            )}
+            <div>
+              <div className="font-bold">
+                สถานะ: {mapsTestResult.status} — {mapsTestResult.message}
+              </div>
+              {mapsTestResult.sample_result && (
+                <div className="mt-0.5 text-emerald-800">
+                  ตัวอย่างผลลัพธ์: {mapsTestResult.sample_result.formatted_address} ({mapsTestResult.sample_result.location?.lat}, {mapsTestResult.sample_result.location?.lng})
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        <div className="rounded-xl bg-slate-900 p-3 font-mono text-[11px] text-teal-200">
+          <div># สำหรับใช้งานเต็มรูปแบบบน Server (backend/.env)</div>
+          <div className="mt-1 text-slate-300">GOOGLE_MAPS_API_KEY=AIzaSy...</div>
+          <div className="mt-1 text-slate-400">
+            # เปิดใช้ API ใน Google Cloud Console: Maps JavaScript API, Directions API, Geocoding API, Distance Matrix API
+          </div>
+        </div>
+      </div>
 
       {/* #13 Open API Keys & Outbound Webhooks */}
       <div className="grid gap-6 lg:grid-cols-2">

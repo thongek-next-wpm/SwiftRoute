@@ -152,7 +152,7 @@ export function createDispatchRouter(db) {
       )
       .all(vehicle.id);
 
-    const { ordered, totalDistanceKm, provider } = await optimizeRouteWithMaps(
+    const { ordered, totalDistanceKm, totalDurationMin, overviewPolyline, legs, provider } = await optimizeRouteWithMaps(
       vehicle.current_lat,
       vehicle.current_lng,
       stops
@@ -167,6 +167,9 @@ export function createDispatchRouter(db) {
       vehicle_id: vehicle.id,
       provider,
       total_distance_km: totalDistanceKm,
+      total_duration_min: totalDurationMin,
+      overview_polyline: overviewPolyline,
+      legs,
       ordered_stops: ordered.map((s, idx) => ({ ...s, route_sequence: idx + 1 })),
     });
   });
