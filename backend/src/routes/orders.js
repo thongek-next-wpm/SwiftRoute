@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { calculateShippingFee, generateTrackingNumber, ZONES } from '../utils/pricing.js';
+import { geocodeAddress } from '../services/maps.js';
 
 export function createOrdersRouter(db) {
   const router = Router();
@@ -26,9 +27,11 @@ export function createOrdersRouter(db) {
     const order = db
       .prepare(
         `SELECT o.id, o.tracking_number, o.sender_name, o.receiver_name, o.receiver_address,
+                o.receiver_lat, o.receiver_lng,
                 o.zone_code, o.weight_kg, o.cod_amount, o.shipping_fee, o.status,
                 o.created_at, o.updated_at,
-                u.full_name as driver_name, v.plate_number as vehicle_plate
+                u.full_name as driver_name, v.plate_number as vehicle_plate,
+                v.current_lat as vehicle_lat, v.current_lng as vehicle_lng
          FROM orders o
          LEFT JOIN users u ON o.driver_id = u.id
          LEFT JOIN vehicles v ON o.vehicle_id = v.id
@@ -104,7 +107,7 @@ export function createOrdersRouter(db) {
     res.json({ orders });
   });
 
-  router.post('/', requireAuth, requireRole('admin', 'customer', 'warehouse'), (req, res) => {
+  router.post('/', requireAuth, requireRole('admin', 'customer', 'warehouse'), async (req, res) => {
     const body = req.body ?? {};
     const {
       sender_name,
@@ -119,6 +122,7 @@ export function createOrdersRouter(db) {
       weight_kg = 1,
       volume_cm3 = 2000,
       cod_amount = 0,
+      distance_km,
     } = body;
 
     if (!sender_name || !receiver_name || !receiver_address) {
@@ -127,14 +131,21 @@ export function createOrdersRouter(db) {
     }
 
     const zone = ZONES[String(zone_code)] ?? ZONES['BKK-C'];
-    const lat = receiver_lat ? Number(receiver_lat) : zone.centerLat + (Math.random() - 0.5) * 0.03;
-    const lng = receiver_lng ? Number(receiver_lng) : zone.centerLng + (Math.random() - 0.5) * 0.03;
+    let lat = receiver_lat ? Number(receiver_lat) : null;
+    let lng = receiver_lng ? Number(receiver_lng) : null;
+
+    if (lat == null || lng == null || Number.isNaN(lat) || Number.isNaN(lng)) {
+      const geo = await geocodeAddress(String(receiver_address), zone.code);
+      lat = geo.lat;
+      lng = geo.lng;
+    }
 
     const fee = calculateShippingFee({
       weightKg: Number(weight_kg),
       volumeCm3: Number(volume_cm3),
       zoneCode: zone.code,
       codAmount: Number(cod_amount),
+      distanceKm: distance_km ? Number(distance_km) : undefined,
     });
 
     const trackingNumber = generateTrackingNumber();

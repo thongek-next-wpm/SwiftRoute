@@ -1,5 +1,8 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import { saveEpodMedia } from '../services/storage.js';
+import { sendLineNotification } from '../services/lineNotify.js';
+import { dispatchWebhookEvent } from '../services/webhooks.js';
 
 export function createDriverRouter(db) {
   const router = Router();
@@ -27,7 +30,7 @@ export function createDriverRouter(db) {
     res.json({ jobs });
   });
 
-  router.post('/epod', requireAuth, requireRole('driver', 'admin'), (req, res) => {
+  router.post('/epod', requireAuth, requireRole('driver', 'admin'), async (req, res) => {
     const {
       order_id,
       type,
@@ -55,6 +58,10 @@ export function createDriverRouter(db) {
     const captureTime = captured_at ? String(captured_at) : new Date().toISOString();
     const locLabel = gps_lat && gps_lng ? `${Number(gps_lat).toFixed(4)}, ${Number(gps_lng).toFixed(4)}` : 'GPS จุดส่งมอบ';
 
+    // #9 Save e-POD photo & signature to S3/R2 or local disk instead of raw Base64
+    const storedPhotoUrl = await saveEpodMedia(photo_data, { orderId: order.id, kind: 'photo' });
+    const storedSigUrl = await saveEpodMedia(signature_data, { orderId: order.id, kind: 'signature' });
+
     db.exec('BEGIN');
     try {
       db.prepare(
@@ -64,8 +71,8 @@ export function createDriverRouter(db) {
         order.id,
         driverId,
         type,
-        String(photo_data),
-        String(signature_data),
+        storedPhotoUrl,
+        storedSigUrl,
         String(failure_reason),
         gps_lat ? Number(gps_lat) : null,
         gps_lng ? Number(gps_lng) : null,
@@ -91,24 +98,39 @@ export function createDriverRouter(db) {
         ).run(order.id, driverId, order.cod_amount, payment_method === 'transfer' ? 'transfer' : 'cash');
       }
 
-      db.prepare(
-        `INSERT INTO notifications (order_id, channel, recipient, message)
-         VALUES (?, 'LINE_OA', ?, ?)`
-      ).run(
-        order.id,
-        order.receiver_phone || '-',
-        type === 'delivered'
-          ? `พัสดุ ${order.tracking_number} จัดส่งสำเร็จเรียบร้อย ขอบคุณที่ใช้บริการ SwiftRoute`
-          : `พัสดุ ${order.tracking_number} จัดส่งไม่สำเร็จ (${failure_reason || 'ติดต่อผู้รับไม่ได้'})`
-      );
-
       db.exec('COMMIT');
     } catch (err) {
       db.exec('ROLLBACK');
       throw err;
     }
 
-    res.status(201).json({ success: true, order_id: order.id, status: type });
+    // #7 Send real LINE Messaging API push notification (or simulated when token unset)
+    const lineMessage =
+      type === 'delivered'
+        ? `พัสดุ ${order.tracking_number} จัดส่งสำเร็จเรียบร้อย ขอบคุณที่ใช้บริการ SwiftRoute`
+        : `พัสดุ ${order.tracking_number} จัดส่งไม่สำเร็จ (${failure_reason || 'ติดต่อผู้รับไม่ได้'})`;
+    void sendLineNotification(db, {
+      orderId: order.id,
+      recipient: order.receiver_phone || '-',
+      message: lineMessage,
+    });
+
+    // #13 Dispatch outbound webhook event
+    void dispatchWebhookEvent(db, type === 'delivered' ? 'order.delivered' : 'order.failed', {
+      order_id: order.id,
+      tracking_number: order.tracking_number,
+      status: type,
+      photo_url: storedPhotoUrl,
+      signature_url: storedSigUrl,
+    });
+
+    res.status(201).json({
+      success: true,
+      order_id: order.id,
+      status: type,
+      photo_url: storedPhotoUrl,
+      signature_url: storedSigUrl,
+    });
   });
 
   router.post('/location', requireAuth, requireRole('driver', 'admin'), (req, res) => {

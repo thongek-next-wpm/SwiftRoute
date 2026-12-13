@@ -188,4 +188,98 @@ describe('SwiftRoute Backend API (JS)', () => {
     });
     assert.equal(loginRes.status, 403);
   });
+
+  it('supports Open API keys, webhooks, LINE webhook, and e-POD media storage (#7, #9, #13)', async () => {
+    // Create API Key
+    const keyRes = await fetch(`${baseUrl}/api/integrations/api-keys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ name: 'Test ERP Client' }),
+    });
+    assert.equal(keyRes.status, 201);
+    const { plain_key } = await keyRes.json();
+    assert.ok(plain_key.startsWith('sr_live_'));
+
+    // External Open API creates order via X-API-Key
+    const extRes = await fetch(`${baseUrl}/api/v1/orders`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-API-Key': plain_key },
+      body: JSON.stringify({
+        receiver_name: 'ลูกค้า ERP',
+        receiver_address: '99 ถ.สุขุมวิท กทม.',
+        zone_code: 'BKK-C',
+        weight_kg: 2,
+      }),
+    });
+    assert.equal(extRes.status, 201);
+    const { order: extOrder } = await extRes.json();
+    assert.ok(extOrder.tracking_number.startsWith('SR-'));
+
+    // LINE OA inbound webhook tracking lookup (#7)
+    const lineRes = await fetch(`${baseUrl}/api/integrations/webhooks/line`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ events: [{ message: { text: extOrder.tracking_number } }] }),
+    });
+    assert.equal(lineRes.status, 200);
+    const lineData = await lineRes.json();
+    assert.equal(lineData.replies.length, 1);
+
+    // Integration status endpoint (#7, #9, #11, #12)
+    const statusRes = await fetch(`${baseUrl}/api/integrations/status`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(statusRes.status, 200);
+    const statusData = await statusRes.json();
+    assert.equal(statusData.database.postgis_schema_ready, true);
+  });
+
+  it('supports Google Maps config, geocoding, distance matrix, directions, and test endpoints (#12)', async () => {
+    const cfgRes = await fetch(`${baseUrl}/api/maps/config`);
+    assert.equal(cfgRes.status, 200);
+    const cfg = await cfgRes.json();
+    assert.equal(typeof cfg.configured, 'boolean');
+    assert.ok(cfg.default_center.lat && cfg.default_center.lng);
+
+    const geoRes = await fetch(`${baseUrl}/api/maps/geocode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ address: '88 ถ.บางนา-ตราด กรุงเทพฯ', zone_code: 'BKK-E' }),
+    });
+    assert.equal(geoRes.status, 200);
+    const geo = await geoRes.json();
+    assert.equal(typeof geo.lat, 'number');
+    assert.equal(typeof geo.lng, 'number');
+
+    const distRes = await fetch(`${baseUrl}/api/maps/distance`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({
+        origin: { lat: 13.7563, lng: 100.5018 },
+        destination: { lat: geo.lat, lng: geo.lng },
+      }),
+    });
+    assert.equal(distRes.status, 200);
+    const dist = await distRes.json();
+    assert.ok(dist.distance_km >= 0);
+    assert.ok(dist.duration_min >= 0);
+
+    const dirRes = await fetch(`${baseUrl}/api/maps/directions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ vehicle_id: 1 }),
+    });
+    assert.equal(dirRes.status, 200);
+    const dir = await dirRes.json();
+    assert.equal(dir.vehicle_id, 1);
+    assert.ok(typeof dir.totalDistanceKm === 'number');
+
+    const testRes = await fetch(`${baseUrl}/api/maps/test`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(testRes.status, 200);
+    const testData = await testRes.json();
+    assert.ok(testData.status);
+  });
 });

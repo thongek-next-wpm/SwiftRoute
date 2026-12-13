@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Truck, Route, MapPin, AlertTriangle, RefreshCw, CheckSquare } from 'lucide-react';
+import { Truck, Route, MapPin, AlertTriangle, RefreshCw, CheckSquare, Navigation } from 'lucide-react';
 import { apiFetch } from '../api';
+import { GoogleMapView } from './GoogleMapView';
 
 export function DispatchPanel() {
   const [vehicles, setVehicles] = useState([]);
@@ -10,6 +11,7 @@ export function DispatchPanel() {
   const [selectedVehicleId, setSelectedVehicleId] = useState(1);
   const [selectedDriverId, setSelectedDriverId] = useState(2);
   const [optResult, setOptResult] = useState(null);
+  const [mapView, setMapView] = useState('gmaps');
   const [message, setMessage] = useState('');
   const [lastSync, setLastSync] = useState(new Date().toLocaleTimeString('th-TH'));
 
@@ -65,7 +67,9 @@ export function DispatchPanel() {
         body: JSON.stringify({ vehicle_id: selectedVehicleId }),
       });
       setOptResult(res);
-      setMessage(`จัดเรียงลำดับจุดส่งแล้ว รวมระยะทาง ${res.total_distance_km} กม.`);
+      const etaText = res.total_duration_min ? ` • เวลาประมาณ ${res.total_duration_min} นาที` : '';
+      const providerLabel = res.provider === 'google_maps' ? 'Google Directions API' : 'Haversine Local';
+      setMessage(`จัดเรียงลำดับจุดส่งแล้ว (${providerLabel}) รวมระยะทาง ${res.total_distance_km} กม.${etaText}`);
       await loadAll();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'จัดเส้นทางไม่สำเร็จ');
@@ -108,21 +112,42 @@ export function DispatchPanel() {
 
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:col-span-3">
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-2 font-bold text-slate-900">
               <MapPin className="h-4 w-4 text-teal-700" /> แผนที่ติดตามรถขนส่งแบบเรียลไทม์ (BKK & EEC)
             </h3>
-            <div className="flex items-center gap-3 text-xs">
-              <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-full bg-teal-600" /> รถขนส่ง
-              </span>
-              <span className="flex items-center gap-1">
-                <span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> จุดส่งพัสดุ
-              </span>
+            <div className="flex items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setMapView('radar')}
+                className={`rounded-lg px-2.5 py-1 font-semibold ${
+                  mapView === 'radar' ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                Radar Map
+              </button>
+              <button
+                type="button"
+                onClick={() => setMapView('gmaps')}
+                className={`rounded-lg px-2.5 py-1 font-semibold ${
+                  mapView === 'gmaps' ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                Google Maps
+              </button>
             </div>
           </div>
 
-          <div className="relative h-80 w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-900">
+          {mapView === 'gmaps' ? (
+            <GoogleMapView
+              vehicles={vehicles}
+              stops={activeStops}
+              selectedVehicleId={selectedVehicleId}
+              overviewPolyline={optResult?.overview_polyline || null}
+              heightClass="h-80"
+            />
+          ) : (
+            <div className="relative h-80 w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-900">
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full opacity-25">
               {[20, 40, 60, 80].map((v) => (
                 <React.Fragment key={v}>
@@ -165,6 +190,7 @@ export function DispatchPanel() {
               );
             })}
           </div>
+          )}
         </div>
 
         <div className="space-y-3 lg:col-span-2">
@@ -305,7 +331,15 @@ export function DispatchPanel() {
 
           {optResult && (
             <div className="rounded-xl bg-slate-50 p-3 text-xs">
-              <div className="font-bold text-slate-900">ลำดับจุดส่งที่แนะนำ (รวม {optResult.total_distance_km} กม.)</div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-bold text-slate-900">
+                  ลำดับจุดส่งที่แนะนำ (รวม {optResult.total_distance_km} กม.
+                  {optResult.total_duration_min ? ` • ~${optResult.total_duration_min} นาที` : ''})
+                </div>
+                <span className="rounded-full bg-teal-100 px-2 py-0.5 text-[10px] font-semibold text-teal-800">
+                  {optResult.provider === 'google_maps' ? 'Google Directions API' : 'Built-in Haversine'}
+                </span>
+              </div>
               <ol className="mt-2 space-y-1">
                 {optResult.ordered_stops.map((s) => (
                   <li key={s.tracking_number} className="flex items-center gap-2 text-slate-700">
@@ -317,6 +351,27 @@ export function DispatchPanel() {
                   </li>
                 ))}
               </ol>
+              {optResult.ordered_stops.length > 0 && (() => {
+                const selV = vehicles.find((v) => v.id === selectedVehicleId);
+                const originParam = selV ? `&origin=${selV.current_lat},${selV.current_lng}` : '';
+                const last = optResult.ordered_stops[optResult.ordered_stops.length - 1];
+                const waypoints = optResult.ordered_stops
+                  .slice(0, -1)
+                  .map((s) => `${s.lat},${s.lng}`)
+                  .join('|');
+                const wpParam = waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : '';
+                const gmapsUrl = `https://www.google.com/maps/dir/?api=1${originParam}&destination=${last.lat},${last.lng}${wpParam}&travelmode=driving`;
+                return (
+                  <a
+                    href={gmapsUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700"
+                  >
+                    <Navigation className="h-3.5 w-3.5" /> เปิดเส้นทางทั้งหมดใน Google Maps
+                  </a>
+                );
+              })()}
             </div>
           )}
         </div>

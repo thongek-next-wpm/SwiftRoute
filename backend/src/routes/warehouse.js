@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { ZONES } from '../utils/pricing.js';
+import { sendLineNotification } from '../services/lineNotify.js';
+import { dispatchWebhookEvent } from '../services/webhooks.js';
 
 export function createWarehouseRouter(db) {
   const router = Router();
@@ -99,14 +101,17 @@ export function createWarehouseRouter(db) {
         req.user?.full_name ?? 'Warehouse Staff'
       );
 
-      db.prepare(
-        `INSERT INTO notifications (order_id, channel, recipient, message)
-         VALUES (?, 'LINE_OA', ?, ?)`
-      ).run(
-        order.id,
-        String(order.receiver_phone || '-'),
-        `พัสดุ ${order.tracking_number} ออกจากคลังและกำลังนำส่งถึงคุณแล้ว`
-      );
+      void sendLineNotification(db, {
+        orderId: order.id,
+        recipient: String(order.receiver_phone || '-'),
+        message: `พัสดุ ${order.tracking_number} ออกจากคลังและกำลังนำส่งถึงคุณแล้ว`,
+      });
+      void dispatchWebhookEvent(db, 'order.out_for_delivery', {
+        order_id: order.id,
+        tracking_number: order.tracking_number,
+        status: 'out_for_delivery',
+        zone_code: order.zone_code,
+      });
 
       res.json({
         success: true,

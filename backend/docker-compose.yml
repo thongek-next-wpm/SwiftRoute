@@ -1,0 +1,17 @@
+services:
+  postgis:
+    image: postgis/postgis:16-3.4
+    container_name: swiftroute-postgis
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: swiftroute
+      POSTGRES_PASSWORD: swiftroute
+      POSTGRES_DB: swiftroute
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgis_data:/var/lib/postgresql/data
+      - ./src/db/postgres-schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+
+volumes:
+  postgis_data:

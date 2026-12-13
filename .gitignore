@@ -5,10 +5,11 @@ node_modules/
 dist/
 build/
 
-# SQLite database files
+# SQLite database files & local uploads
 *.db
 *.db-wal
 *.db-shm
+backend/uploads/
 
 # Environment & logs
 .env
