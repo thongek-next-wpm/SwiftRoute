@@ -1,4 +1,13 @@
+import { mockApiFetch } from './mockApi';
+
 const API_BASE = '/api';
+
+export function isDemoMode() {
+  return (
+    import.meta.env.VITE_DEMO_MODE === 'true' ||
+    (typeof window !== 'undefined' && window.location.hostname.endsWith('github.io'))
+  );
+}
 
 export function getStoredToken() {
   return localStorage.getItem('swiftroute_token');
@@ -15,6 +24,10 @@ export function setStoredAuth(token, user) {
 }
 
 export async function apiFetch(path, options = {}) {
+  if (isDemoMode()) {
+    return mockApiFetch(path, options);
+  }
+
   const token = getStoredToken();
   const headers = new Headers(options.headers);
   if (!headers.has('Content-Type') && options.body) {

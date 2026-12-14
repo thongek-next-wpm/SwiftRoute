@@ -1,9 +1,5 @@
 import React, { useEffect, useState } from 'react';
-<<<<<<< Updated upstream
 import { Plus, Upload, QrCode, Calculator, Search, MapPin, Loader2 } from 'lucide-react';
-=======
-import { Plus, Upload, QrCode, Calculator, Search, MapPin } from 'lucide-react';
->>>>>>> Stashed changes
 import { apiFetch } from '../api';
 import { STATUS_LABELS } from '../constants';
 import { ShippingLabelModal } from './ShippingLabelModal';
@@ -25,14 +21,9 @@ export function OrdersPanel() {
     receiver_name: '',
     receiver_phone: '',
     receiver_address: '',
-<<<<<<< Updated upstream
     receiver_lat: null,
     receiver_lng: null,
     distance_km: null,
-=======
-    receiver_lat: '',
-    receiver_lng: '',
->>>>>>> Stashed changes
     zone_code: 'BKK-C',
     weight_kg: 2,
     volume_cm3: 6000,
@@ -267,7 +258,6 @@ export function OrdersPanel() {
               </select>
             </div>
             <div className="sm:col-span-3">
-<<<<<<< Updated upstream
               <label className="text-xs font-semibold text-slate-600">ที่อยู่ปลายทาง *</label>
               <div className="mt-1 flex flex-col gap-2 sm:flex-row">
                 <input
@@ -307,43 +297,6 @@ export function OrdersPanel() {
                     heightClass="h-48"
                     showFallbackNotice={false}
                   />
-=======
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-slate-600">ที่อยู่ปลายทาง *</label>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    if (!form.receiver_address.trim()) return;
-                    try {
-                      const geo = await apiFetch('/dispatch/geocode', {
-                        method: 'POST',
-                        body: JSON.stringify({ address: form.receiver_address, zone_code: form.zone_code }),
-                      });
-                      setForm((prev) => ({
-                        ...prev,
-                        receiver_lat: geo.lat,
-                        receiver_lng: geo.lng,
-                      }));
-                      setMessage(`ดึงพิกัดสำเร็จ (${geo.lat.toFixed(4)}, ${geo.lng.toFixed(4)}) via ${geo.provider}`);
-                    } catch (err) {
-                      setMessage(err instanceof Error ? err.message : 'ดึงพิกัดไม่สำเร็จ');
-                    }
-                  }}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:underline"
-                >
-                  <MapPin className="h-3.5 w-3.5" /> ดึงพิกัดจาก Google Maps
-                </button>
-              </div>
-              <input
-                value={form.receiver_address}
-                onChange={(e) => setForm({ ...form, receiver_address: e.target.value })}
-                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                required
-              />
-              {form.receiver_lat && form.receiver_lng && (
-                <div className="mt-1 text-[11px] text-teal-700">
-                  พิกัด GPS: {Number(form.receiver_lat).toFixed(5)}, {Number(form.receiver_lng).toFixed(5)}
->>>>>>> Stashed changes
                 </div>
               )}
             </div>

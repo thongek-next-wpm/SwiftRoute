@@ -1,6 +1,5 @@
 import { haversineKm, optimizeStopSequence, ZONES } from '../utils/pricing.js';
 
-<<<<<<< Updated upstream
 function getApiKey() {
   return String(process.env.GOOGLE_MAPS_API_KEY || '').trim();
 }
@@ -72,34 +71,10 @@ export async function geocodeAddress(address, fallbackZoneCode = 'BKK-C') {
         `https://maps.googleapis.com/maps/api/geocode/json` +
         `?address=${encodeURIComponent(cleanAddress)}` +
         `&language=th&region=th&key=${encodeURIComponent(apiKey)}`;
-=======
-export function getMapsConfigStatus() {
-  const key = process.env.GOOGLE_MAPS_API_KEY || '';
-  return {
-    provider: key ? 'google_maps' : 'builtin_haversine',
-    configured: Boolean(key),
-  };
-}
-
-export function getGoogleMapsApiKey() {
-  return process.env.GOOGLE_MAPS_API_KEY || '';
-}
-
-/**
- * Convert a Thai/English address string into lat/lng using Google Geocoding API (#12).
- * Falls back to zone center coordinates when GOOGLE_MAPS_API_KEY is not set.
- */
-export async function geocodeAddress(address, zoneCode = 'BKK-C') {
-  const apiKey = getGoogleMapsApiKey();
-  if (apiKey && address) {
-    try {
-      const url = `https://maps.googleapis.com/maps/api/geocode/json?address=${encodeURIComponent(address)}&language=th&region=th&key=${encodeURIComponent(apiKey)}`;
->>>>>>> Stashed changes
       const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
         if (data.status === 'OK' && data.results?.[0]) {
-<<<<<<< Updated upstream
           const top = data.results[0];
           const loc = top.geometry?.location;
           if (loc && typeof loc.lat === 'number' && typeof loc.lng === 'number') {
@@ -157,19 +132,11 @@ export async function calculateDistanceMatrix(origin, destination) {
             distance_text: el.distance?.text || `${distanceKm} กม.`,
             duration_min: durationMin,
             duration_text: el.duration?.text || `${durationMin} นาที`,
-=======
-          const best = data.results[0];
-          return {
-            lat: best.geometry.location.lat,
-            lng: best.geometry.location.lng,
-            formatted_address: best.formatted_address,
->>>>>>> Stashed changes
             provider: 'google_maps',
           };
         }
       }
     } catch {
-<<<<<<< Updated upstream
       // Fall back to Haversine
     }
   }
@@ -199,98 +166,26 @@ export async function calculateDistanceMatrix(origin, destination) {
     duration_min: 0,
     duration_text: '0 นาที',
     provider: 'builtin_haversine',
-=======
-      // fall back to zone coordinates
-    }
-  }
-
-  const zone = ZONES[zoneCode] ?? ZONES['BKK-C'];
-  return {
-    lat: zone.centerLat,
-    lng: zone.centerLng,
-    formatted_address: `${address || zone.name} (พิกัดโซน ${zone.code})`,
-    provider: 'builtin_zone_fallback',
->>>>>>> Stashed changes
   };
-}
-
-/**
-<<<<<<< Updated upstream
- * Optimize stop sequence using Google Maps Directions API (optimize:true) when GOOGLE_MAPS_API_KEY is set,
- * returning ordered stops, total distance, ETA duration, leg details, and overview polyline.
- * Falls back to local Haversine nearest-neighbor algorithm (#12).
-=======
- * Calculate road distance & driving duration using Google Distance Matrix API (#12).
- * Falls back to Haversine straight-line estimate when GOOGLE_MAPS_API_KEY is not set.
- */
-export async function calculateRoadDistance(originLat, originLng, destLat, destLng) {
-  const apiKey = getGoogleMapsApiKey();
-  if (apiKey) {
-    try {
-      const origins = `${originLat},${originLng}`;
-      const destinations = `${destLat},${destLng}`;
-      const url = `https://maps.googleapis.com/maps/api/distancematrix/json?origins=${encodeURIComponent(origins)}&destinations=${encodeURIComponent(destinations)}&mode=driving&language=th&key=${encodeURIComponent(apiKey)}`;
-      const res = await fetch(url);
-      if (res.ok) {
-        const data = await res.json();
-        const el = data.rows?.[0]?.elements?.[0];
-        if (data.status === 'OK' && el?.status === 'OK') {
-          return {
-            distance_km: Number((el.distance.value / 1000).toFixed(2)),
-            duration_min: Math.ceil(el.duration.value / 60),
-            duration_text: el.duration.text,
-            provider: 'google_maps',
-          };
-        }
-      }
-    } catch {
-      // fall back to Haversine
-    }
-  }
-
-  const km = Number((haversineKm(originLat, originLng, destLat, destLng) * 1.25).toFixed(2));
-  const mins = Math.max(5, Math.round((km / 35) * 60));
-  return {
-    distance_km: km,
-    duration_min: mins,
-    duration_text: `ประมาณ ${mins} นาที`,
-    provider: 'builtin_haversine',
-  };
-}
-
-export function buildGoogleMapsMultiStopUrl(startLat, startLng, orderedStops) {
-  if (!orderedStops || orderedStops.length === 0) return '';
-  const origin = `${startLat},${startLng}`;
-  const last = orderedStops[orderedStops.length - 1];
-  const destination = `${last.lat},${last.lng}`;
-  const middle = orderedStops.slice(0, -1).map((s) => `${s.lat},${s.lng}`);
-  const waypointsParam = middle.length > 0 ? `&waypoints=${encodeURIComponent(middle.join('|'))}` : '';
-  return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}${waypointsParam}&travelmode=driving`;
 }
 
 /**
  * Optimize stop sequence using Google Maps Directions API (optimize:true) when GOOGLE_MAPS_API_KEY is set,
- * falling back to local Haversine nearest-neighbor algorithm (#12).
->>>>>>> Stashed changes
+ * returning ordered stops, total distance, ETA duration, leg details, and overview polyline.
+ * Falls back to local Haversine nearest-neighbor algorithm (#12).
  */
 export async function optimizeRouteWithMaps(startLat, startLng, stops) {
   if (stops.length === 0) {
     return {
       ordered: [],
       totalDistanceKm: 0,
-<<<<<<< Updated upstream
       totalDurationMin: 0,
       overviewPolyline: null,
       legs: [],
-=======
-      durationText: '0 นาที',
-      googleMapsNavUrl: '',
->>>>>>> Stashed changes
       provider: 'builtin_haversine',
     };
   }
 
-<<<<<<< Updated upstream
   const apiKey = getApiKey();
   if (apiKey && stops.length <= 24) {
     try {
@@ -331,22 +226,12 @@ export async function optimizeRouteWithMaps(startLat, startLng, stops) {
 
         orderedCandidate = { intermediateStops, destStop };
       }
-=======
-  const apiKey = getGoogleMapsApiKey();
-  if (apiKey && stops.length >= 2 && stops.length <= 23) {
-    try {
-      const origin = `${startLat},${startLng}`;
-      const destination = `${stops[stops.length - 1].lat},${stops[stops.length - 1].lng}`;
-      const waypoints = stops.map((s) => `${s.lat},${s.lng}`).join('|');
-      const url = `https://maps.googleapis.com/maps/api/directions/json?origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&waypoints=optimize:true|${encodeURIComponent(waypoints)}&language=th&key=${encodeURIComponent(apiKey)}`;
->>>>>>> Stashed changes
 
       const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
         if (data.status === 'OK' && data.routes?.[0]) {
           const route = data.routes[0];
-<<<<<<< Updated upstream
           let ordered;
           if (stops.length === 1) {
             ordered = [...stops];
@@ -375,33 +260,16 @@ export async function optimizeRouteWithMaps(startLat, startLng, stops) {
             totalDurationMin: Math.max(1, Math.round(totalSeconds / 60)),
             overviewPolyline: route.overview_polyline?.points || null,
             legs,
-=======
-          const orderIndices = route.waypoint_order || stops.map((_, i) => i);
-          const ordered = orderIndices.map((idx) => stops[idx]).filter(Boolean);
-          const totalMeters = (route.legs || []).reduce((sum, leg) => sum + (leg.distance?.value || 0), 0);
-          const totalSeconds = (route.legs || []).reduce((sum, leg) => sum + (leg.duration?.value || 0), 0);
-          const totalMins = Math.max(1, Math.round(totalSeconds / 60));
-          return {
-            ordered,
-            totalDistanceKm: Number((totalMeters / 1000).toFixed(2)),
-            durationText: `${totalMins} นาที`,
-            googleMapsNavUrl: buildGoogleMapsMultiStopUrl(startLat, startLng, ordered),
->>>>>>> Stashed changes
             provider: 'google_maps',
           };
         }
       }
     } catch {
-<<<<<<< Updated upstream
       // Fall back to local optimizer
-=======
-      // fall back to local optimizer
->>>>>>> Stashed changes
     }
   }
 
   const local = optimizeStopSequence(startLat, startLng, stops);
-<<<<<<< Updated upstream
   const approxDurationMin = Math.max(5, Math.round((local.totalDistanceKm / 30) * 60));
   return {
     ...local,
@@ -528,13 +396,3 @@ export async function testGoogleMapsConnection() {
     };
   }
 }
-=======
-  const estMins = Math.max(5, Math.round((local.totalDistanceKm / 35) * 60));
-  return {
-    ...local,
-    durationText: `ประมาณ ${estMins} นาที`,
-    googleMapsNavUrl: buildGoogleMapsMultiStopUrl(startLat, startLng, local.ordered),
-    provider: 'builtin_haversine',
-  };
-}
->>>>>>> Stashed changes

@@ -1,20 +1,6 @@
 import { Router } from 'express';
-import jwt from 'jsonwebtoken';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-<<<<<<< Updated upstream
 import { getMapsConfigStatus, optimizeRouteWithMaps } from '../services/maps.js';
-=======
-import {
-  calculateRoadDistance,
-  geocodeAddress,
-  getGoogleMapsApiKey,
-  getMapsConfigStatus,
-  optimizeRouteWithMaps,
-} from '../services/maps.js';
-import { addLiveClient, broadcastVehicleLocation } from '../services/liveTracking.js';
-
-const JWT_SECRET = process.env.JWT_SECRET || 'swiftroute-dev-secret-change-in-prod';
->>>>>>> Stashed changes
 
 export function createDispatchRouter(db) {
   const router = Router();
@@ -166,11 +152,7 @@ export function createDispatchRouter(db) {
       )
       .all(vehicle.id);
 
-<<<<<<< Updated upstream
     const { ordered, totalDistanceKm, totalDurationMin, overviewPolyline, legs, provider } = await optimizeRouteWithMaps(
-=======
-    const { ordered, totalDistanceKm, durationText, googleMapsNavUrl, provider } = await optimizeRouteWithMaps(
->>>>>>> Stashed changes
       vehicle.current_lat,
       vehicle.current_lng,
       stops
@@ -185,51 +167,11 @@ export function createDispatchRouter(db) {
       vehicle_id: vehicle.id,
       provider,
       total_distance_km: totalDistanceKm,
-<<<<<<< Updated upstream
       total_duration_min: totalDurationMin,
       overview_polyline: overviewPolyline,
       legs,
-=======
-      duration_text: durationText,
-      google_maps_nav_url: googleMapsNavUrl,
->>>>>>> Stashed changes
       ordered_stops: ordered.map((s, idx) => ({ ...s, route_sequence: idx + 1 })),
     });
-  });
-
-  // Google Maps JS API config for Frontend
-  router.get('/maps-config', requireAuth, (_req, res) => {
-    const status = getMapsConfigStatus();
-    res.json({
-      ...status,
-      api_key: getGoogleMapsApiKey(),
-    });
-  });
-
-  // Google Geocoding API
-  router.post('/geocode', requireAuth, async (req, res) => {
-    const { address, zone_code = 'BKK-C' } = req.body ?? {};
-    if (!address || !String(address).trim()) {
-      res.status(400).json({ error: 'กรุณาระบุที่อยู่ที่ต้องการค้นหาพิกัด' });
-      return;
-    }
-    const result = await geocodeAddress(String(address).trim(), String(zone_code));
-    res.json(result);
-  });
-
-  // Google Distance Matrix API
-  router.post('/distance', requireAuth, async (req, res) => {
-    const { origin_lat, origin_lng, dest_lat, dest_lng } = req.body ?? {};
-    if (
-      [origin_lat, origin_lng, dest_lat, dest_lng].some(
-        (v) => v === undefined || v === null || Number.isNaN(Number(v))
-      )
-    ) {
-      res.status(400).json({ error: 'กรุณาระบุพิกัดต้นทางและปลายทางให้ถูกต้อง' });
-      return;
-    }
-    const result = await calculateRoadDistance(Number(origin_lat), Number(origin_lng), Number(dest_lat), Number(dest_lng));
-    res.json(result);
   });
 
   router.get('/live-map', requireAuth, (_req, res) => {
@@ -255,93 +197,6 @@ export function createDispatchRouter(db) {
       .all();
 
     res.json({ vehicles, active_orders: activeOrders, maps: getMapsConfigStatus() });
-<<<<<<< Updated upstream
-=======
-  });
-
-  // Real-time Server-Sent Events (SSE) stream for live GPS tracking
-  router.get('/live-stream', (req, res) => {
-    const token = String(req.query.token || '').trim() || String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (!token) {
-      res.status(401).json({ error: 'Missing token' });
-      return;
-    }
-    try {
-      jwt.verify(token, JWT_SECRET);
-    } catch {
-      res.status(401).json({ error: 'Invalid token' });
-      return;
-    }
-
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
-    res.flushHeaders?.();
-
-    res.write(`event: connected\ndata: ${JSON.stringify({ status: 'live', timestamp: new Date().toISOString() })}\n\n`);
-    addLiveClient(res);
-
-    const heartbeat = setInterval(() => {
-      try {
-        res.write(`: ping\n\n`);
-      } catch {
-        clearInterval(heartbeat);
-      }
-    }, 20000);
-
-    req.on('close', () => {
-      clearInterval(heartbeat);
-    });
-  });
-
-  // Move on-route vehicles one step toward their next delivery stop (for live real-time demo/testing)
-  router.post('/simulate-step', requireAuth, requireRole('admin'), (_req, res) => {
-    const onRouteVehicles = db.prepare(`SELECT * FROM vehicles WHERE status = 'on_route'`).all();
-    const updates = [];
-
-    for (const v of onRouteVehicles) {
-      const nextStop = db
-        .prepare(
-          `SELECT receiver_lat, receiver_lng FROM orders
-           WHERE vehicle_id = ? AND status IN ('assigned', 'out_for_delivery')
-           ORDER BY COALESCE(route_sequence, 999) ASC, id ASC LIMIT 1`
-        )
-        .get(v.id);
-
-      const targetLat = nextStop ? nextStop.receiver_lat : v.current_lat + (Math.random() - 0.5) * 0.01;
-      const targetLng = nextStop ? nextStop.receiver_lng : v.current_lng + (Math.random() - 0.5) * 0.01;
-
-      const dLat = targetLat - v.current_lat;
-      const dLng = targetLng - v.current_lng;
-      const dist = Math.hypot(dLat, dLng);
-
-      // Step ~250m toward the next stop (or slight jitter if already near)
-      const step = dist > 0.0025 ? 0.0022 : dist * 0.5;
-      const nextLat = dist > 0.0004 ? v.current_lat + (dLat / dist) * step : v.current_lat + (Math.random() - 0.5) * 0.0012;
-      const nextLng = dist > 0.0004 ? v.current_lng + (dLng / dist) * step : v.current_lng + (Math.random() - 0.5) * 0.0012;
-      const updatedAt = new Date().toISOString();
-
-      db.prepare(`UPDATE vehicles SET current_lat = ?, current_lng = ?, updated_at = ? WHERE id = ?`).run(
-        nextLat,
-        nextLng,
-        updatedAt,
-        v.id
-      );
-
-      const payload = {
-        vehicle_id: v.id,
-        plate_number: v.plate_number,
-        lat: nextLat,
-        lng: nextLng,
-        speed_kmh: Math.round(32 + Math.random() * 24),
-        updated_at: updatedAt,
-      };
-      broadcastVehicleLocation(payload);
-      updates.push(payload);
-    }
-
-    res.json({ moved: updates.length, updates });
->>>>>>> Stashed changes
   });
 
   return router;
