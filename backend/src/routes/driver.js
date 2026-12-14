@@ -1,8 +1,12 @@
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+<<<<<<< Updated upstream
 import { saveEpodMedia } from '../services/storage.js';
 import { sendLineNotification } from '../services/lineNotify.js';
 import { dispatchWebhookEvent } from '../services/webhooks.js';
+=======
+import { broadcastVehicleLocation } from '../services/liveTracking.js';
+>>>>>>> Stashed changes
 
 export function createDriverRouter(db) {
   const router = Router();
@@ -134,17 +138,42 @@ export function createDriverRouter(db) {
   });
 
   router.post('/location', requireAuth, requireRole('driver', 'admin'), (req, res) => {
-    const { lat, lng } = req.body ?? {};
+    const { lat, lng, vehicle_id, speed_kmh = 0, heading = 0 } = req.body ?? {};
     if (typeof lat !== 'number' || typeof lng !== 'number') {
       res.status(400).json({ error: 'กรุณาระบุพิกัด lat และ lng' });
       return;
     }
 
-    const result = db
-      .prepare(`UPDATE vehicles SET current_lat = ?, current_lng = ?, updated_at = datetime('now') WHERE driver_id = ?`)
-      .run(lat, lng, req.user?.id ?? 0);
+    const vehicle =
+      req.user?.role === 'admin' && vehicle_id
+        ? db.prepare('SELECT id, plate_number, driver_id FROM vehicles WHERE id = ?').get(Number(vehicle_id))
+        : db.prepare('SELECT id, plate_number, driver_id FROM vehicles WHERE driver_id = ?').get(req.user?.id ?? 0);
 
-    res.json({ updated: result.changes > 0, lat, lng });
+    if (!vehicle) {
+      res.status(404).json({ error: 'ไม่พบรถขนส่งที่ผูกกับพนักงานขับรถนี้' });
+      return;
+    }
+
+    const updatedAt = new Date().toISOString();
+    db.prepare(`UPDATE vehicles SET current_lat = ?, current_lng = ?, updated_at = ? WHERE id = ?`).run(
+      lat,
+      lng,
+      updatedAt,
+      vehicle.id
+    );
+
+    const eventPayload = {
+      vehicle_id: vehicle.id,
+      plate_number: vehicle.plate_number,
+      lat,
+      lng,
+      speed_kmh: Number(speed_kmh) || 0,
+      heading: Number(heading) || 0,
+      updated_at: updatedAt,
+    };
+    broadcastVehicleLocation(eventPayload);
+
+    res.json({ updated: true, ...eventPayload });
   });
 
   return router;

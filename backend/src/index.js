@@ -5,6 +5,7 @@ import { createApp } from './app.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const envPath = path.resolve(__dirname, '../.env');
+<<<<<<< Updated upstream
 
 if (fs.existsSync(envPath)) {
   if (typeof process.loadEnvFile === 'function') {
@@ -23,6 +24,10 @@ if (fs.existsSync(envPath)) {
       }
     }
   }
+=======
+if (fs.existsSync(envPath) && typeof process.loadEnvFile === 'function') {
+  process.loadEnvFile(envPath);
+>>>>>>> Stashed changes
 }
 
 const PORT = Number(process.env.PORT || 4000);

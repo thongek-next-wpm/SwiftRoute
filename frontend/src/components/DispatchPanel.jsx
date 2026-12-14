@@ -1,7 +1,13 @@
 import React, { useEffect, useState } from 'react';
+<<<<<<< Updated upstream
 import { Truck, Route, MapPin, AlertTriangle, RefreshCw, CheckSquare, Navigation } from 'lucide-react';
 import { apiFetch } from '../api';
 import { GoogleMapView } from './GoogleMapView';
+=======
+import { Truck, Route, MapPin, AlertTriangle, RefreshCw, CheckSquare, ExternalLink, Radio, Play, Square } from 'lucide-react';
+import { apiFetch, getStoredToken } from '../api';
+import { GoogleLiveMap } from './GoogleLiveMap';
+>>>>>>> Stashed changes
 
 export function DispatchPanel() {
   const [vehicles, setVehicles] = useState([]);
@@ -12,28 +18,73 @@ export function DispatchPanel() {
   const [selectedDriverId, setSelectedDriverId] = useState(2);
   const [optResult, setOptResult] = useState(null);
   const [mapView, setMapView] = useState('gmaps');
+<<<<<<< Updated upstream
+=======
+  const [mapsConfig, setMapsConfig] = useState({ configured: false, api_key: '', provider: 'builtin_haversine' });
+  const [sseConnected, setSseConnected] = useState(false);
+  const [simulating, setSimulating] = useState(false);
+>>>>>>> Stashed changes
   const [message, setMessage] = useState('');
   const [lastSync, setLastSync] = useState(new Date().toLocaleTimeString('th-TH'));
 
   const loadAll = async () => {
-    const [vRes, oRes, dRes] = await Promise.all([
+    const [vRes, oRes, dRes, mRes] = await Promise.all([
       apiFetch('/dispatch/vehicles'),
       apiFetch('/orders'),
       apiFetch('/auth/drivers'),
+      apiFetch('/dispatch/maps-config').catch(() => ({ configured: false, api_key: '', provider: 'builtin_haversine' })),
     ]);
     setVehicles(vRes.vehicles);
     setOrders(oRes.orders);
     setDrivers(dRes.drivers);
+    setMapsConfig(mRes);
     setLastSync(new Date().toLocaleTimeString('th-TH'));
   };
 
   useEffect(() => {
     void loadAll();
-    const interval = setInterval(() => {
-      void loadAll();
-    }, 15000);
-    return () => clearInterval(interval);
+    const token = getStoredToken();
+    if (!token) return;
+
+    // Real-time Server-Sent Events (SSE) subscription for instant GPS updates
+    const es = new EventSource(`/api/dispatch/live-stream?token=${encodeURIComponent(token)}`);
+    es.addEventListener('connected', () => setSseConnected(true));
+    es.addEventListener('vehicle_location', (ev) => {
+      try {
+        const update = JSON.parse(ev.data);
+        setVehicles((prev) =>
+          prev.map((v) =>
+            v.id === update.vehicle_id
+              ? {
+                  ...v,
+                  current_lat: update.lat,
+                  current_lng: update.lng,
+                  speed_kmh: update.speed_kmh,
+                  updated_at: update.updated_at,
+                }
+              : v
+          )
+        );
+        setLastSync(new Date().toLocaleTimeString('th-TH'));
+      } catch {
+        // ignore malformed event
+      }
+    });
+    es.onerror = () => setSseConnected(false);
+
+    return () => {
+      es.close();
+      setSseConnected(false);
+    };
   }, []);
+
+  useEffect(() => {
+    if (!simulating) return;
+    const timer = setInterval(() => {
+      void apiFetch('/dispatch/simulate-step', { method: 'POST' }).catch(() => {});
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [simulating]);
 
   const toggleOrder = (id) => {
     setSelectedOrderIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -93,15 +144,39 @@ export function DispatchPanel() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-slate-900">จัดสรรรถ วางแผนเส้นทาง & แผนที่ติดตามรถ (Live Map)</h2>
-          <p className="text-sm text-slate-600">อัปเดตพิกัด GPS ทุก 15 วินาที • ล่าสุด {lastSync}</p>
+          <div className="flex items-center gap-2">
+            <h2 className="text-xl font-bold text-slate-900">จัดสรรรถ วางแผนเส้นทาง & แผนที่ติดตามรถ (Live Map)</h2>
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                sseConnected ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
+              }`}
+            >
+              <Radio className={`h-3 w-3 ${sseConnected ? 'animate-pulse text-emerald-600' : ''}`} />
+              {sseConnected ? 'LIVE SSE' : 'กำลังเชื่อมต่อ...'}
+            </span>
+          </div>
+          <p className="text-sm text-slate-600">รับพิกัด GPS สดแบบเรียลไทม์จากแอปคนขับทันที • อัปเดตล่าสุด {lastSync}</p>
         </div>
-        <button
-          onClick={() => void loadAll()}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-        >
-          <RefreshCw className="h-4 w-4" /> รีเฟรชแผนที่
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setSimulating((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-semibold shadow-sm ${
+              simulating
+                ? 'bg-rose-600 text-white hover:bg-rose-700'
+                : 'bg-teal-700 text-white hover:bg-teal-800'
+            }`}
+          >
+            {simulating ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+            {simulating ? 'หยุดจำลองรถวิ่ง' : 'จำลองรถวิ่งเรียลไทม์'}
+          </button>
+          <button
+            onClick={() => void loadAll()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <RefreshCw className="h-4 w-4" /> รีเฟรชแผนที่
+          </button>
+        </div>
       </div>
 
       {message && (
@@ -114,11 +189,12 @@ export function DispatchPanel() {
         <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:col-span-3">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-2 font-bold text-slate-900">
-              <MapPin className="h-4 w-4 text-teal-700" /> แผนที่ติดตามรถขนส่งแบบเรียลไทม์ (BKK & EEC)
+              <MapPin className="h-4 w-4 text-teal-700" /> แผนที่ติดตามรถขนส่งแบบเรียลไทม์ (Google Maps / Radar)
             </h3>
             <div className="flex items-center gap-2 text-xs">
               <button
                 type="button"
+<<<<<<< Updated upstream
                 onClick={() => setMapView('radar')}
                 className={`rounded-lg px-2.5 py-1 font-semibold ${
                   mapView === 'radar' ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-700'
@@ -128,6 +204,8 @@ export function DispatchPanel() {
               </button>
               <button
                 type="button"
+=======
+>>>>>>> Stashed changes
                 onClick={() => setMapView('gmaps')}
                 className={`rounded-lg px-2.5 py-1 font-semibold ${
                   mapView === 'gmaps' ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-700'
@@ -135,16 +213,36 @@ export function DispatchPanel() {
               >
                 Google Maps
               </button>
+<<<<<<< Updated upstream
+=======
+              <button
+                type="button"
+                onClick={() => setMapView('radar')}
+                className={`rounded-lg px-2.5 py-1 font-semibold ${
+                  mapView === 'radar' ? 'bg-teal-700 text-white' : 'bg-slate-100 text-slate-700'
+                }`}
+              >
+                Radar Map
+              </button>
+>>>>>>> Stashed changes
             </div>
           </div>
 
           {mapView === 'gmaps' ? (
+<<<<<<< Updated upstream
             <GoogleMapView
               vehicles={vehicles}
               stops={activeStops}
               selectedVehicleId={selectedVehicleId}
               overviewPolyline={optResult?.overview_polyline || null}
               heightClass="h-80"
+=======
+            <GoogleLiveMap
+              apiKey={mapsConfig.api_key}
+              vehicles={vehicles}
+              activeStops={activeStops}
+              selectedVehicleId={selectedVehicleId}
+>>>>>>> Stashed changes
             />
           ) : (
             <div className="relative h-80 w-full overflow-hidden rounded-xl border border-slate-200 bg-slate-900">
@@ -330,6 +428,7 @@ export function DispatchPanel() {
           </div>
 
           {optResult && (
+<<<<<<< Updated upstream
             <div className="rounded-xl bg-slate-50 p-3 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="font-bold text-slate-900">
@@ -341,6 +440,25 @@ export function DispatchPanel() {
                 </span>
               </div>
               <ol className="mt-2 space-y-1">
+=======
+            <div className="rounded-xl bg-slate-50 p-3 text-xs space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="font-bold text-slate-900">
+                  ลำดับจุดส่งที่แนะนำ (รวม {optResult.total_distance_km} กม. • {optResult.duration_text || '-'})
+                </div>
+                {optResult.google_maps_nav_url && (
+                  <a
+                    href={optResult.google_maps_nav_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1 font-semibold text-white hover:bg-sky-700"
+                  >
+                    <ExternalLink className="h-3 w-3" /> เปิดนำทางใน Google Maps
+                  </a>
+                )}
+              </div>
+              <ol className="space-y-1">
+>>>>>>> Stashed changes
                 {optResult.ordered_stops.map((s) => (
                   <li key={s.tracking_number} className="flex items-center gap-2 text-slate-700">
                     <span className="flex h-5 w-5 items-center justify-center rounded-full bg-teal-700 text-[10px] font-bold text-white">

@@ -189,6 +189,7 @@ describe('SwiftRoute Backend API (JS)', () => {
     assert.equal(loginRes.status, 403);
   });
 
+<<<<<<< Updated upstream
   it('supports Open API keys, webhooks, LINE webhook, and e-POD media storage (#7, #9, #13)', async () => {
     // Create API Key
     const keyRes = await fetch(`${baseUrl}/api/integrations/api-keys`, {
@@ -245,10 +246,25 @@ describe('SwiftRoute Backend API (JS)', () => {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
       body: JSON.stringify({ address: '88 ถ.บางนา-ตราด กรุงเทพฯ', zone_code: 'BKK-E' }),
+=======
+  it('supports Google Maps config, geocoding, and distance matrix endpoints', async () => {
+    const cfgRes = await fetch(`${baseUrl}/api/dispatch/maps-config`, {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    });
+    assert.equal(cfgRes.status, 200);
+    const cfg = await cfgRes.json();
+    assert.equal(typeof cfg.configured, 'boolean');
+
+    const geoRes = await fetch(`${baseUrl}/api/dispatch/geocode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ address: '99 ถ.สีลม เขตบางรัก กทม.', zone_code: 'BKK-C' }),
+>>>>>>> Stashed changes
     });
     assert.equal(geoRes.status, 200);
     const geo = await geoRes.json();
     assert.equal(typeof geo.lat, 'number');
+<<<<<<< Updated upstream
     assert.equal(typeof geo.lng, 'number');
 
     const distRes = await fetch(`${baseUrl}/api/maps/distance`, {
@@ -281,5 +297,44 @@ describe('SwiftRoute Backend API (JS)', () => {
     assert.equal(testRes.status, 200);
     const testData = await testRes.json();
     assert.ok(testData.status);
+=======
+
+    const distRes = await fetch(`${baseUrl}/api/dispatch/distance`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken}` },
+      body: JSON.stringify({ origin_lat: 13.7563, origin_lng: 100.5018, dest_lat: 13.6682, dest_lng: 100.6347 }),
+    });
+    assert.equal(distRes.status, 200);
+    const dist = await distRes.json();
+    assert.ok(dist.distance_km > 0);
+  });
+
+  it('broadcasts real-time driver GPS updates over SSE live-stream', async () => {
+    const controller = new AbortController();
+    const streamRes = await fetch(`${baseUrl}/api/dispatch/live-stream?token=${encodeURIComponent(adminToken)}`, {
+      signal: controller.signal,
+    });
+    assert.equal(streamRes.status, 200);
+
+    const reader = streamRes.body.getReader();
+    const decoder = new TextDecoder();
+
+    const first = await reader.read();
+    assert.ok(decoder.decode(first.value).includes('event: connected'));
+
+    const locRes = await fetch(`${baseUrl}/api/driver/location`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${driverToken}` },
+      body: JSON.stringify({ lat: 13.7511, lng: 100.5422, speed_kmh: 48 }),
+    });
+    assert.equal(locRes.status, 200);
+
+    const second = await reader.read();
+    const text = decoder.decode(second.value);
+    assert.ok(text.includes('event: vehicle_location'));
+    assert.ok(text.includes('13.7511'));
+
+    controller.abort();
+>>>>>>> Stashed changes
   });
 });

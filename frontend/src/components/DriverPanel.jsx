@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Navigation, Camera, CheckCircle2, XCircle, Wifi, WifiOff, RefreshCw, MapPin, Phone } from 'lucide-react';
+import { Navigation, Camera, CheckCircle2, XCircle, Wifi, WifiOff, RefreshCw, MapPin, Phone, Radio } from 'lucide-react';
 import { apiFetch } from '../api';
 import { STATUS_LABELS } from '../constants';
 
@@ -21,9 +21,62 @@ export function DriverPanel() {
     }
   });
   const [message, setMessage] = useState('');
+  const [gpsTracking, setGpsTracking] = useState(false);
+  const [lastGps, setLastGps] = useState(null);
 
   const canvasRef = useRef(null);
   const drawingRef = useRef(false);
+  const watchIdRef = useRef(null);
+
+  const sendDriverLocation = async (lat, lng, speedKmh = 0) => {
+    if (offlineMode) return;
+    try {
+      const res = await apiFetch('/driver/location', {
+        method: 'POST',
+        body: JSON.stringify({ lat, lng, speed_kmh: speedKmh }),
+      });
+      setLastGps({ lat: res.lat, lng: res.lng, speed_kmh: res.speed_kmh, time: new Date().toLocaleTimeString('th-TH') });
+    } catch {
+      // ignore transient network errors
+    }
+  };
+
+  const stopGpsWatch = () => {
+    if (watchIdRef.current !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(watchIdRef.current);
+      watchIdRef.current = null;
+    }
+    setGpsTracking(false);
+  };
+
+  const toggleGpsWatch = () => {
+    if (gpsTracking) {
+      stopGpsWatch();
+      setMessage('หยุดส่งพิกัด GPS เรียลไทม์แล้ว');
+      return;
+    }
+    if (!navigator.geolocation) {
+      setMessage('อุปกรณ์นี้ไม่รองรับ Geolocation GPS');
+      return;
+    }
+    setGpsTracking(true);
+    setMessage('กำลังเริ่มส่งพิกัด GPS จริงแบบเรียลไทม์ไปยังศูนย์ควบคุม...');
+    watchIdRef.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        const speedKmh = pos.coords.speed ? Math.round(pos.coords.speed * 3.6) : 0;
+        void sendDriverLocation(pos.coords.latitude, pos.coords.longitude, speedKmh);
+      },
+      (err) => {
+        setMessage(`ไม่สามารถอ่านพิกัด GPS ได้: ${err.message}`);
+        stopGpsWatch();
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    );
+  };
+
+  useEffect(() => {
+    return () => stopGpsWatch();
+  }, []);
 
   const loadJobs = async () => {
     if (offlineMode) return;
@@ -160,7 +213,17 @@ export function DriverPanel() {
           <h2 className="text-lg font-bold">แอปพนักงานขับรถ (Driver & e-POD)</h2>
           <p className="text-xs text-slate-300">ออกแบบปุ่มใหญ่ ใช้งานมือเดียวกลางแจ้งได้สะดวก พร้อมโหมดออฟไลน์</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleGpsWatch}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold ${
+              gpsTracking ? 'bg-rose-600 text-white animate-pulse' : 'bg-teal-600 text-white hover:bg-teal-500'
+            }`}
+          >
+            <Radio className="h-4 w-4" />
+            {gpsTracking ? 'กำลังส่ง GPS จริง (กดหยุด)' : 'ส่งพิกัด GPS เรียลไทม์'}
+          </button>
           <button
             type="button"
             onClick={() => setOfflineMode((v) => !v)}
@@ -182,6 +245,17 @@ export function DriverPanel() {
           )}
         </div>
       </div>
+
+      {lastGps && (
+        <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs text-emerald-900">
+          <span className="font-semibold">
+            พิกัดล่าสุดที่ส่งขึ้น Live Map: {lastGps.lat.toFixed(5)}, {lastGps.lng.toFixed(5)}
+          </span>
+          <span>
+            {lastGps.speed_kmh} กม./ชม. • {lastGps.time}
+          </span>
+        </div>
+      )}
 
       {message && (
         <div className="rounded-xl border border-teal-300 bg-teal-50 p-3.5 text-sm font-semibold text-teal-900">
